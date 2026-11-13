@@ -1,0 +1,474 @@
+/* =====================================================
+   public/css/boletin.css
+   Boletín oficial del Colegio Metropolitano de Soledad 2000.
+   Hoja carta, sobria, en blanco y negro con un único acento rojo
+   para las notas en nivel BAJO.
+   ===================================================== */
+
+:root {
+  /* Colores del boletín (todos centralizados aquí) */
+  --bol-bg:            #ffffff;
+  --bol-page-bg:       #e5e7eb;
+  --bol-ink:           #111111;
+  --bol-ink-2:         #333333;
+  --bol-ink-3:         #555555;
+  --bol-line:          #000000;
+  --bol-line-strong:   #000000;
+  --bol-header-bg:     #ffffff;
+  --bol-bajo:          #b91c1c;
+  --bol-bajo-bg:       #fee2e2;
+  --bol-watermark:     #000000;
+  --bol-acciones-bg:   #111827;
+  --bol-acciones-ink:  #f9fafb;
+  --bol-acciones-line: #374151;
+  --bol-acciones-prim: #111827;
+  --bol-acciones-sec:  #ffffff;
+  --bol-focus:         #111827;
+
+  /* Medidas clave */
+  --bol-escudo-alto:   110px;
+  --bol-firma-alto:    70px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bol-page-bg);
+  color: var(--bol-ink);
+  font-family: Arial, Helvetica, "Segoe UI", sans-serif;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+:focus-visible {
+  outline: 2px solid var(--bol-focus);
+  outline-offset: 2px;
+}
+
+/* ─── Barra de acciones (solo pantalla) ─── */
+.barra-acciones {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  background: var(--bol-acciones-bg);
+  color: var(--bol-acciones-ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.barra-acciones .volver {
+  color: var(--bol-acciones-ink);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--bol-acciones-line);
+  border-radius: 4px;
+  padding: 7px 12px;
+}
+
+.barra-acciones .volver:hover { background: rgba(255, 255, 255, 0.12); }
+.barra-acciones .estado { flex: 1 1 220px; font-size: 13px; opacity: 0.9; }
+.barra-acciones .acciones { display: flex; gap: 8px; margin-left: auto; }
+
+.btn {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 4px;
+  padding: 8px 16px;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.btn-prim { background: var(--bol-acciones-prim); color: var(--bol-bg); }
+.btn-prim:hover { background: var(--bol-ink-2); }
+.btn-sec  { background: var(--bol-acciones-sec); color: var(--bol-ink); border-color: var(--bol-line); }
+.btn-sec:hover { background: var(--bol-header-bg); }
+
+/* ─── La hoja ─── */
+#hojas {
+  display: block;
+}
+
+.hoja {
+  width: 216mm;             /* carta 8.5in */
+  min-height: 279mm;         /* carta 11in */
+  margin: 18px auto 40px;
+  padding: 15mm;
+  background: var(--bol-bg);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  font-size: 11px;
+  line-height: 1.22;
+}
+
+/* Modo masivo: un boletín por página */
+#hojas.masiva .hoja {
+  page-break-after: always;
+  break-after: page;
+}
+#hojas.masiva .hoja:last-child {
+  page-break-after: auto;
+  break-after: auto;
+}
+
+/* ─── Membrete ─── */
+.membrete {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.membrete .escudo {
+  height: var(--bol-escudo-alto);
+  width: auto;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.membrete-texto {
+  flex: 1 1 auto;
+  text-align: center;
+}
+
+.membrete-texto h1 {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: var(--bol-ink);
+}
+
+.membrete-resoluciones {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--bol-ink-2);
+  white-space: normal;
+}
+
+.titulo-informe {
+  margin: 12px 0 8px;
+  padding: 5px 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--bol-ink);
+  border-top: 1px solid var(--bol-line-strong);
+  border-bottom: 1px solid var(--bol-line-strong);
+}
+
+/* ─── Datos del estudiante ─── */
+.datos-estudiante {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 11px;
+}
+
+.datos-izq   { flex: 1 1 42%; text-align: left; }
+.datos-centro{ flex: 0 0 auto; text-align: center; white-space: nowrap; }
+.datos-der   { flex: 1 1 30%; text-align: right; white-space: nowrap; }
+.datos-der .sep { margin: 0 6px; }
+.datos-estudiante strong { font-weight: 700; color: var(--bol-ink); }
+
+/* ─── Tabla de notas ─── */
+.tabla-wrap {
+  position: relative;
+}
+
+/* Marca de agua institucional: MUY tenue, detrás de la tabla */
+.tabla-wrap::before {
+  content: "COLEGIO METROPOLITANO DE SOLEDAD 2000";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-30deg);
+  font-size: 52px;
+  font-weight: 700;
+  color: var(--bol-watermark);
+  opacity: 0.07;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  z-index: 0;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.tabla-notas {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 11px;
+  color: var(--bol-ink);
+}
+
+.tabla-notas th,
+.tabla-notas td {
+  border: 1px solid var(--bol-line);
+  padding: 3px 4px;
+  vertical-align: middle;
+}
+
+.tabla-notas thead th {
+  text-align: center;
+  font-weight: 700;
+  font-size: 10px;
+  background: var(--bol-header-bg);
+  color: var(--bol-ink);
+}
+
+.tabla-notas .col-area { width: 31%; text-align: left; }
+.tabla-notas .col-nivel{ width: 9%; }
+.tabla-notas .col-ih   { width: 5%; }
+.tabla-notas .col-final{ width: 10%; }
+.tabla-notas td.col-area { text-align: left; }
+
+/* Área: texto normal, borde superior más marcado */
+.fila-area td {
+  font-weight: 400;
+  background: var(--bol-header-bg);
+  border-top: 2px solid var(--bol-line-strong);
+}
+
+.fila-area .nombre-area { text-transform: uppercase; color: var(--bol-ink); }
+
+/* Asignatura: cursiva, con sangría */
+.fila-materia td { font-weight: 400; color: var(--bol-ink-2); }
+.fila-materia .nombre-materia {
+  display: block;
+  padding-left: 16px;
+  font-style: italic;
+}
+
+/* Área de una sola asignatura: una única fila, también sobria */
+.fila-unica td { font-weight: 400; color: var(--bol-ink); }
+
+.celda-num   { text-align: center; }
+.celda-nivel { text-align: center; text-transform: uppercase; font-weight: 700; color: var(--bol-ink); }
+.celda-final { text-align: center; font-weight: 700; color: var(--bol-ink); }
+
+/* Notas del rango BAJO: único acento rojo del boletín */
+.bajo {
+  background: var(--bol-bajo-bg);
+  color: var(--bol-bajo);
+  font-weight: 700;
+}
+
+.cargando { text-align: center; color: var(--bol-ink-3); padding: 18px; }
+
+/* ─── Filas de resumen / convenciones ─── */
+.filas-resumen { margin-top: 6px; }
+
+.fila-resumen {
+  border: 1px solid var(--bol-line);
+  border-top: none;
+  padding: 3px 6px;
+  font-size: 11px;
+  color: var(--bol-ink);
+}
+
+.filas-resumen .fila-resumen:first-child { border-top: 1px solid var(--bol-line); }
+
+.convenciones {
+  margin: 6px 0 0;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--bol-ink);
+}
+
+.valoramos {
+  margin: 3px 0 0;
+  font-size: 9.5px;
+  color: var(--bol-ink-2);
+}
+
+.promocion {
+  margin: 6px 0;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--bol-ink);
+}
+
+/* ─── Observaciones ─── */
+.observaciones { margin-top: 8px; }
+.obs-titulo { font-size: 10px; font-weight: 700; margin-bottom: 2px; color: var(--bol-ink); }
+
+.obs-texto {
+  width: 100%;
+  min-height: 80px;
+  height: 80px;
+  resize: vertical;
+  border: 1px solid var(--bol-line);
+  border-radius: 0;
+  padding: 5px 6px;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.25;
+  background: var(--bol-bg);
+  color: var(--bol-ink);
+}
+
+.obs-print {
+  display: none;
+  min-height: 80px;
+  border: none;
+  padding: 0;
+  font-size: 11px;
+  color: var(--bol-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: transparent;
+}
+
+/* ─── Firmas: 3 columnas iguales, dentro de la misma página ─── */
+.firmas {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px;
+  margin-top: 22px;
+  page-break-inside: avoid;
+  break-inside: avoid;
+  page-break-before: avoid;
+  break-before: avoid;
+}
+
+.firma {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+/* Espacio de firma: SIEMPRE 70px, con o sin imagen */
+.firma-espacio {
+  position: relative;
+  height: var(--bol-firma-alto);
+  width: 100%;
+}
+
+/* La imagen se superpone justo encima de la línea */
+.firma-espacio img {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  max-height: var(--bol-firma-alto);
+  max-width: 90%;
+  object-fit: contain;
+}
+
+.firma-linea {
+  width: 100%;
+  border-top: 1px solid var(--bol-line);
+  margin-top: 2px;
+}
+
+.firma-nombre {
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  min-height: 13px;
+  color: var(--bol-ink);
+}
+
+.firma-cargo { font-size: 9.5px; color: var(--bol-ink-2); }
+
+/* ─── Pie de página ─── */
+.pie {
+  margin-top: 18px;
+  padding-top: 6px;
+  border-top: 1px solid var(--bol-line);
+  text-align: center;
+  font-size: 11px;
+  color: var(--bol-ink-2);
+}
+
+/* ─── Impresión / PDF ─── */
+@page {
+  size: Letter portrait;
+  margin: 15mm;
+}
+
+@media print {
+  html, body { background: var(--bol-bg); }
+
+  .no-print { display: none !important; }
+
+  .hoja {
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .tabla-notas { font-size: 11px; }
+  .tabla-notas thead { display: table-header-group; }
+  .tabla-notas tr { page-break-inside: avoid; break-inside: avoid; }
+
+  .firmas {
+    page-break-inside: avoid;
+    break-inside: avoid;
+    page-break-before: avoid;
+    break-before: avoid;
+  }
+
+  .obs-texto { display: none !important; }
+  .obs-print { display: block; }
+
+  .bajo {
+    background: var(--bol-bajo-bg) !important;
+    color: var(--bol-bajo) !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Si la tabla es muy larga, el navegador la parte en otra hoja;
+     las firmas quedan pegadas al final sin saltar solas. */
+  .pie { page-break-before: avoid; break-before: avoid; }
+
+  /* Hoja compacta: cuando el contenido no cabe en una carta, el JS
+     (beforeprint) agrega .compacta y baja la fuente ANTES de que las
+     firmas salten a otra página. */
+  .hoja.compacta { font-size: 10px; }
+  .hoja.compacta .tabla-notas { font-size: 10px; }
+  .hoja.compacta .membrete .escudo { height: 84px; }
+  .hoja.compacta .membrete-texto h1 { font-size: 20px; }
+  .hoja.compacta .membrete-resoluciones { font-size: 9px; }
+  .hoja.compacta .titulo-informe { margin: 6px 0; }
+  .hoja.compacta .firmas { margin-top: 10px; }
+  .hoja.compacta .firma-espacio { height: 58px; }
+  .hoja.compacta .firma-espacio img { max-height: 54px; }
+  .hoja.compacta .obs-texto, .hoja.compacta .obs-print { min-height: 50px; }
+  .hoja.compacta .pie { margin-top: 10px; }
+}
+
+/* ─── Móvil (solo en pantalla) ─── */
+@media screen and (max-width: 900px) {
+  .hoja {
+    width: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 16px;
+    box-shadow: none;
+  }
+
+  .membrete { flex-direction: column; text-align: center; }
+  .datos-estudiante { flex-wrap: wrap; }
+  .datos-izq, .datos-centro, .datos-der { flex: 1 1 100%; text-align: left; }
+  .tabla-notas { font-size: 10px; }
+  .firmas { grid-template-columns: 1fr; gap: 14px; }
+}

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Boletín de desempeño — COLMETRO</title>
+<link rel="icon" type="image/png" href="img/escudo-colmetro.png">
+<link rel="stylesheet" href="css/boletin.css">
+</head>
+<body>
+
+<!-- Barra de acciones: NUNCA se imprime -->
+<nav class="barra-acciones no-print" aria-label="Acciones del boletín">
+  <a class="volver" href="index.html" title="Volver al portal">← Volver al portal</a>
+  <span class="estado" id="estado" role="status" aria-live="polite">Cargando boletín…</span>
+  <div class="acciones">
+    <button type="button" class="btn btn-sec" id="btn-guardar-obs" style="display:none;" onclick="guardarObservaciones()">Guardar observaciones</button>
+    <button type="button" class="btn btn-prim" id="btn-imprimir" onclick="window.print()">Descargar PDF / Imprimir</button>
+  </div>
+</nav>
+
+<main id="hojas" aria-live="polite">
+  <section id="hoja" class="hoja">
+
+    <!-- ─── MEMBRETE OFICIAL ─── -->
+    <header class="membrete">
+      <img src="img/escudo-colmetro.png" alt="Escudo del Colegio Metropolitano de Soledad 2000" class="escudo">
+      <div class="membrete-texto">
+        <h1>COLEGIO METROPOLITANO DE SOLEDAD 2000</h1>
+        <p id="membrete-texto" class="membrete-resoluciones">Pre-Escolar Res: 20878 DE 1987- del M.E.N. · Básica Primaria Res: 12960 de 1998 del M.E.N · Básica Secundaria Res: 425 de 1990 de S.E. Dpto. Atlántico. - Media 686n de 1992 de S.E. Dpto. Atlántico. “Renovación de la aprobación, Resolución No 2309 de 15 Dic. de 1999 de S.E. Dpto Atlántico” · Inscripción DANE 308758001819</p>
+      </div>
+    </header>
+
+    <h2 class="titulo-informe">INFORME DE DESEMPEÑO ACADÉMICO Y CONVIVENCIAL</h2>
+
+    <!-- ─── DATOS DEL ESTUDIANTE ─── -->
+    <section class="datos-estudiante" aria-label="Datos del estudiante">
+      <div class="datos-izq">Estudiante: <strong id="est-nombre" class="est-nombre">—</strong></div>
+      <div class="datos-centro">
+        <div><span class="titulo-nota" id="titulo-nota">Nota Final</span> - <span id="anio" class="anio">—</span></div>
+        <div>Grupo: <strong id="est-curso" class="est-curso">—</strong></div>
+      </div>
+      <div class="datos-der">
+        <span>Prom: <strong id="est-promedio" class="est-promedio">0.00</strong></span>
+        <span class="sep">·</span>
+        <span>Puesto: <strong id="est-puesto" class="est-puesto">—</strong></span>
+      </div>
+    </section>
+
+    <!-- ─── TABLA DE NOTAS (la arma js/boletin.js) ─── -->
+    <div class="tabla-wrap" aria-label="Tabla de notas del boletín">
+      <table class="tabla-notas" id="tabla-notas">
+        <thead>
+          <tr>
+            <th class="col-area" scope="col">ÁREAS Y ASIGNATURA</th>
+            <th class="col-nivel" scope="col">NIVEL</th>
+            <th class="col-ih" scope="col">IH</th>
+            <th scope="col">I</th>
+            <th scope="col">R-I</th>
+            <th scope="col">II</th>
+            <th scope="col">R-II</th>
+            <th scope="col">III</th>
+            <th scope="col">R-III</th>
+            <th scope="col">IV</th>
+            <th class="col-final" scope="col">NOTA FINAL</th>
+          </tr>
+        </thead>
+        <tbody id="cuerpo-notas" class="cuerpo-notas">
+          <tr><td colspan="11" class="cargando">Cargando notas…</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ─── RESUMEN DE DESEMPEÑO BAJO ─── -->
+    <div class="filas-resumen">
+      <div class="fila-resumen">Áreas con desempeño BAJO: <strong id="areas-bajo" class="areas-bajo">0</strong></div>
+      <div class="fila-resumen">Asignaturas con desempeño BAJO: <strong id="asignaturas-bajo" class="asignaturas-bajo">0</strong></div>
+    </div>
+
+    <p class="convenciones">CONVENCIONES: Bajo: 0.0 a 5.0 &nbsp; Básico: 5.1 a 7.9 &nbsp; Alto: 8.0 a 9.0 &nbsp; Superior: 9.1 a 10.0</p>
+
+    <p class="valoramos">Valoramos la Dimensión cognitiva y procedimental del SER Y EL CONVIVIR (Saber conocer, saber hacer, saber ser y saber convivir).</p>
+
+    <p class="promocion" id="promocion" hidden></p>
+
+    <!-- ─── OBSERVACIONES (editable por el director de grupo) ─── -->
+    <section class="observaciones">
+      <div class="obs-titulo">OBSERVACIONES:</div>
+      <textarea id="obs-texto" class="obs-texto no-print" maxlength="2000" aria-label="Observaciones del director de grupo" placeholder="Escribe aquí las observaciones del director(a) de grupo…"></textarea>
+      <div id="obs-print" class="obs-print" aria-hidden="true"></div>
+    </section>
+
+    <!-- ─── FIRMAS (siempre en la misma página que la tabla) ─── -->
+    <section class="firmas" aria-label="Firmas del boletín">
+      <div class="firma">
+        <div class="firma-espacio" id="espacio-rector"></div>
+        <div class="firma-linea"></div>
+        <div class="firma-nombre" id="nombre-rector">—</div>
+        <div class="firma-cargo">Rector(a)</div>
+      </div>
+      <div class="firma">
+        <div class="firma-espacio" id="espacio-secretaria"></div>
+        <div class="firma-linea"></div>
+        <div class="firma-nombre" id="nombre-secretaria">—</div>
+        <div class="firma-cargo">Secretaria Académica</div>
+      </div>
+      <div class="firma">
+        <div class="firma-espacio" id="espacio-director"></div>
+        <div class="firma-linea"></div>
+        <div class="firma-nombre" id="nombre-director">—</div>
+        <div class="firma-cargo">Director(a) de grupo</div>
+      </div>
+    </section>
+
+    <footer class="pie">
+      <span id="pie-texto" class="pie-texto">Carrera 12A No.51 37 Soledad - Atlántico  Teléfonos 3231283 - 3926611 - 3231107 - 3116799438</span>
+    </footer>
+  </section>
+</main>
+
+<script src="js/boletin.js"></script>
+</body>
+</html>
