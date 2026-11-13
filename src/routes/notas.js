@@ -46,11 +46,15 @@ async function obtenerPesosPeriodos(anio, sede) {
 }
 
 async function periodoAbierto(anio, sede, periodo) {
+  // FAIL-CLOSED: si no hay fila de periodos_config para (año, sede, período)
+  // el período NO se considera abierto — antes se abría ante la ausencia de
+  // configuración y se podían escribir notas en años/sedes sin configurar.
+  // Lo mismo ante un error de BD: mejor rechazar que abrir la puerta.
   try {
     const cfg = await prisma._db.prepare(
       'SELECT abierto, fecha_fin, reapertura_manual FROM periodos_config WHERE anio = ? AND sede = ? AND periodo = ?'
     ).get(anio, sede, periodo)
-    if (!cfg) return true
+    if (!cfg) return false
     if (!cfg.abierto) return false
     if (cfg.fecha_fin) {
       const finDate = new Date(cfg.fecha_fin + 'T23:59:59')
@@ -59,7 +63,7 @@ async function periodoAbierto(anio, sede, periodo) {
       }
     }
     return true
-  } catch { return true }
+  } catch { return false }
 }
 
 // Categorías de COLMETRO: Saber Ser 20% (la asistencia promedia aquí),

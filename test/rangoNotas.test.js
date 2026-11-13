@@ -22,9 +22,18 @@ before(async () => {
   // Un estudiante del curso de esa asignación
   materiaId = docRow.materiaId
   anio = new Date().getFullYear() + 50 // año imposible: aísla la prueba
-  const est = db.prepare('SELECT id FROM estudiantes WHERE curso = ? LIMIT 1').get(docRow.curso)
+  const est = db.prepare('SELECT id, sede FROM estudiantes WHERE curso = ? LIMIT 1').get(docRow.curso)
   assert.ok(est, 'hace falta un estudiante en el curso de la asignación')
   estudiante = est.id
+  // FAIL-CLOSED: el año aislado necesita SU periodos_config (período 1 abierto)
+  // para que las escrituras de prueba se acepten — antes el fail-open abría
+  // el período ante la ausencia de configuración. También el P4 (el test de
+  // EXAMEN_SOLO_P4 escribe el examen del 4° período).
+  const crypto = require('node:crypto')
+  for (const p of [1, 4]) {
+    db.prepare('INSERT OR IGNORE INTO periodos_config (id, sede, periodo, nombre, peso, abierto, anio) VALUES (?, ?, ?, ?, ?, 1, ?)')
+      .run(crypto.randomUUID(), est.sede, p, 'PERIODO ' + p + ' ' + anio, p === 1 ? 0.20 : 0.30, anio)
+  }
 })
 
 after(async () => { db.close(); await srv.cerrar() })

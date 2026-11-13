@@ -51,7 +51,7 @@ before(async () => {
   db.prepare("INSERT INTO usuarios (id, correo, password, rol, nombre, documento, activo) VALUES (?, NULL, ?, 'ESTUDIANTE', 'MARTINA LOPEZ EST ANA', '88000702', 1)")
     .run(idUsuEst, bcrypt.hashSync('88000702', 4))
   estPrueba = crypto.randomUUID()
-  db.prepare("INSERT INTO estudiantes (id, usuarioId, documento, codigo, sede, jornada, grado, curso) VALUES (?, ?, '88000702', '88000702', 'PPAL - TRIUNFO', 'MAÑANA', 11, ?)")
+  db.prepare("INSERT INTO estudiantes (id, usuarioId, documento, codigo, sede, jornada, grado, curso) VALUES (?, ?, '88000702', '88000702', 'PRINCIPAL', 'MAÑANA', 11, ?)")
     .run(estPrueba, idUsuEst, CURSO)
 
   // ── Nota original: 4.65 en INGLÉS, P1 ──

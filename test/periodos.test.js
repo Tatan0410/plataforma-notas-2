@@ -151,3 +151,108 @@ test('caché de periodos: sirve de memoria, se invalida al cerrar, y guardar-gri
   const abierto = trasReabrir.data.find(p => p.periodo === objetivo.periodo)
   assert.equal(abierto.abierto, 1)
 })
+
+// ═══════════════════════════════════════════════════════════════
+// FAIL-CLOSED del período: si NO existe periodos_config para la
+// combinación (año, sede, período), la escritura se RECHAZA. Antes
+// el sistema abría el período ante la ausencia de configuración
+// (fail-open): cualquiera podía escribir notas en un año o sede sin
+// configurar (p. ej. año 2099) y ensuciar la base con notas fantasma.
+// ═══════════════════════════════════════════════════════════════
+
+// Calificación sintética en un año NADIE configuró (2099), para el
+// estudiante/materia del objetivo (el docente ya tiene la asignación
+// por curso, válida para cualquier año).
+function crearCalAnio2099() {
+  const usu = db.prepare('SELECT id FROM usuarios WHERE documento = ?').get(require('./helpers/api').DOCENTE.documento)
+  const doc = db.prepare('SELECT id FROM docentes WHERE usuarioId = ?').get(usu.id)
+  const id = crypto.randomUUID()
+  db.prepare(
+    'INSERT INTO calificaciones (id, estudianteId, materiaId, docenteId, periodo, anio, definitiva, actualizadoEn) VALUES (?, ?, ?, ?, 1, 2099, NULL, CURRENT_TIMESTAMP)'
+  ).run(id, objetivo.estudianteId, objetivo.materiaId, doc.id)
+  return id
+}
+
+test('fail-closed: escribir notas en un año SIN periodos_config → 403 PERIODO_CERRADO', async () => {
+  const calId = crearCalAnio2099()
+  try {
+    const r = await api.post('/api/notas/items', {
+      token: tokenDocente,
+      body: { calificacionId: calId, tipo: 'SABER_CONOCER', valor: 7, descripcion: 'año sin config' },
+    })
+    assert.equal(r.status, 403, 'sin configuración no hay período abierto: ' + JSON.stringify(r.data))
+    assert.equal(r.data.codigo, 'PERIODO_CERRADO')
+  } finally {
+    db.prepare('DELETE FROM notas_items WHERE calificacionId = ? AND descripcion = ?').run(calId, 'año sin config')
+    db.prepare('DELETE FROM calificaciones WHERE id = ?').run(calId)
+  }
+})
+
+test('fail-closed: guardar-grid con fila de año SIN configurar → fallido, nada guardado', async () => {
+  const r = await api.post('/api/notas/guardar-grid', {
+    token: tokenDocente,
+    body: {
+      items: [{
+        estudianteId: objetivo.estudianteId,
+        materiaId: objetivo.materiaId,
+        periodo: 1,
+        anio: 2099,
+        tipo: 'SABER_CONOCER',
+        titulo: 'grid fail-closed 2099',
+        valor: 7,
+      }],
+    },
+  })
+  assert.equal(r.status, 200, JSON.stringify(r.data))
+  assert.equal((r.data.guardados || []).length, 0, 'nada guardado en el año sin configurar')
+  const fallido = (r.data.fallidos || [])[0]
+  assert.ok(fallido, 'la fila queda como fallida visible')
+  assert.equal(fallido.codigo, 'PERIODO_CERRADO')
+
+  // Limpieza (por si acaso nada debió escribirse)
+  db.prepare("DELETE FROM notas_items WHERE descripcion = 'grid fail-closed 2099'").run()
+  db.prepare('DELETE FROM calificaciones WHERE anio = 2099').run()
+})
+
+test('fail-closed: estudiante de una sede SIN periodos_config → 403 (año corriente)', async () => {
+  // El año corriente SÍ está configurado para PRINCIPAL; esta sede no.
+  const usuId = crypto.randomUUID()
+  const estId = crypto.randomUUID()
+  const docEst = '88000771'
+  try {
+    db.prepare("INSERT INTO usuarios (id, correo, password, rol, nombre, documento, activo) VALUES (?, NULL, ?, 'ESTUDIANTE', 'EST SEDE SIN CONFIG', ?, 1)")
+      .run(usuId, require('bcryptjs').hashSync(docEst, 10), docEst)
+  } catch (err) {
+    console.error('INSERT usuarios falló:', err.message, '| code:', err.code)
+    throw err
+  }
+  try {
+    db.prepare("INSERT INTO estudiantes (id, usuarioId, documento, codigo, sede, jornada, grado, curso) VALUES (?, ?, ?, ?, 'SEDE-SIN-CONFIG', 'MAÑANA', 9, '9999')")
+      .run(estId, usuId, docEst, docEst)
+  } catch (err) {
+    console.error('INSERT estudiantes falló:', err.message, '| code:', err.code)
+    throw err
+  }
+  const calId = crypto.randomUUID()
+  // El docente debe tener la materia asignada en el curso 9999 (igual que
+  // el resto de pruebas de notas) para llegar a la validación del período.
+  const usuDoc = db.prepare('SELECT id FROM usuarios WHERE documento = ?').get(require('./helpers/api').DOCENTE.documento)
+  const docDir = db.prepare('SELECT id FROM docentes WHERE usuarioId = ?').get(usuDoc.id)
+  db.prepare('INSERT OR IGNORE INTO docente_materias (id, docenteId, materiaId, curso) VALUES (?, ?, ?, ?)')
+    .run(crypto.randomUUID(), docDir.id, objetivo.materiaId, '9999')
+  db.prepare(
+    'INSERT INTO calificaciones (id, estudianteId, materiaId, docenteId, periodo, anio, definitiva, actualizadoEn) VALUES (?, ?, ?, ?, ?, ?, NULL, CURRENT_TIMESTAMP)'
+  ).run(calId, estId, objetivo.materiaId, docDir.id, objetivo.periodo, objetivo.anio)
+  try {
+    const r = await api.post('/api/notas/items', {
+      token: tokenDocente,
+      body: { calificacionId: calId, tipo: 'SABER_CONOCER', valor: 7, descripcion: 'sede sin config' },
+    })
+    assert.equal(r.status, 403, 'sede sin periodos_config no permite escrituras: ' + JSON.stringify(r.data))
+    assert.equal(r.data.codigo, 'PERIODO_CERRADO')
+  } finally {
+    db.prepare('DELETE FROM calificaciones WHERE id = ?').run(calId)
+    db.prepare('DELETE FROM estudiantes WHERE id = ?').run(estId)
+    db.prepare('DELETE FROM usuarios WHERE id = ?').run(usuId)
+  }
+})

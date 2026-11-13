@@ -94,11 +94,13 @@ async function estudiantesActivos(curso) {
 }
 
 async function periodoAbierto(anio, sede, periodo) {
+  // FAIL-CLOSED: igual que en notas.js — sin fila de periodos_config para
+  // (año, sede, período) NO hay lista que tomar; tampoco ante error de BD.
   try {
     const cfg = await db.prepare(
       'SELECT abierto, fecha_fin, reapertura_manual FROM periodos_config WHERE anio = ? AND sede = ? AND periodo = ?'
     ).get(anio, sede, periodo)
-    if (!cfg) return true
+    if (!cfg) return false
     if (!cfg.abierto) return false
     if (cfg.fecha_fin) {
       const finDate = new Date(cfg.fecha_fin + 'T23:59:59')
@@ -107,7 +109,7 @@ async function periodoAbierto(anio, sede, periodo) {
       }
     }
     return true
-  } catch { return true }
+  } catch { return false }
 }
 
 // ─── (a) POST /api/asistencia — guardar la lista de una fecha ───

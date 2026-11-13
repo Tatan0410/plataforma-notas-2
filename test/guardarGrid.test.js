@@ -22,8 +22,13 @@ before(async () => {
   const usu = db.prepare('SELECT id FROM usuarios WHERE documento = ?').get(DOCENTE.documento)
   const doc = db.prepare('SELECT id FROM docentes WHERE usuarioId = ?').get(usu.id)
   asig = db.prepare('SELECT materiaId, curso FROM docente_materias WHERE docenteId = ? LIMIT 1').get(doc.id)
-  estudiante = db.prepare('SELECT id FROM estudiantes WHERE curso = ? LIMIT 1').get(asig.curso)
+  estudiante = db.prepare('SELECT id, sede FROM estudiantes WHERE curso = ? LIMIT 1').get(asig.curso)
   anio = new Date().getFullYear() + 40 // año aislado de datos reales
+  // FAIL-CLOSED: sin periodos_config para (año, sede, período) las escrituras
+  // se rechazan — el año aislado DEBE configurarse para probar lo que este
+  // archivo prueba (rollback por grupo, validaciones de rango e IDOR).
+  db.prepare('INSERT OR IGNORE INTO periodos_config (id, sede, periodo, nombre, peso, abierto, anio) VALUES (?, ?, 1, ?, 0.20, 1, ?)')
+    .run(crypto.randomUUID(), estudiante.sede, 'PERIODO 1 ' + anio, anio)
 })
 
 after(async () => { db.close(); await srv.cerrar() })

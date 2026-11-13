@@ -332,6 +332,11 @@ test('Fase 2 grid: "3<img>" → 400 sin guardar; "3,5" → 200 como 3.5; 10.1 �
   db.prepare('INSERT INTO calificaciones (id, estudianteId, materiaId, docenteId, periodo, anio, definitiva, actualizadoEn) VALUES (?, ?, ?, ?, 1, ?, NULL, CURRENT_TIMESTAMP)')
     .run(calId, estId, matId, db.prepare('SELECT id FROM docentes LIMIT 1').get().id, anioAislado)
   const item = valor => ({ estudianteId: estId, materiaId: matId, periodo: 1, anio: anioAislado, tipo: 'SABER_CONOCER', titulo: 'Fase2 Grid', valor })
+  // FAIL-CLOSED: sin periodos_config para (año, sede, período) la escritura
+  // se rechaza — el año aislado DEBE configurarse (antes el fail-open abría
+  // el período ante la ausencia de configuración).
+  db.prepare('INSERT OR IGNORE INTO periodos_config (id, sede, periodo, nombre, peso, abierto, anio) VALUES (?, ?, 1, ?, 0.20, 1, ?)')
+    .run(crypto.randomUUID(), 'PPAL - TRIUNFO', 'PERIODO 1 ' + anioAislado, anioAislado)
 
   try {
     // "3<img>": número con HTML pegado → 400, la tanda entera se rechaza
@@ -358,6 +363,7 @@ test('Fase 2 grid: "3<img>" → 400 sin guardar; "3,5" → 200 como 3.5; 10.1 �
     db.prepare('DELETE FROM calificaciones WHERE estudianteid = ?').run(estId)
     db.prepare('DELETE FROM estudiantes WHERE id = ?').run(estId)
     db.prepare('DELETE FROM usuarios WHERE id = ?').run(usuId)
+    db.prepare('DELETE FROM periodos_config WHERE anio = ? AND sede = ?').run(anioAislado, 'PPAL - TRIUNFO')
   }
 })
 
@@ -393,6 +399,20 @@ test('HSTS: todas las respuestas llevan Strict-Transport-Security sin includeSub
   assert.ok(hsts, 'debe llevar el header HSTS')
   assert.match(hsts, /max-age=31536000/, 'max-age de 1 año')
   assert.ok(!/includeSubDomains/i.test(hsts), 'sin includeSubDomains (decisión del colegio)')
+})
+
+test('CSP: todas las respuestas llevan Content-Security-Policy con base dura', async () => {
+  const r = await fetch(srv.base + '/api/ping')
+  const csp = r.headers.get('content-security-policy')
+  assert.ok(csp, 'debe llevar el header CSP')
+  // Lo duro que NO se negocia: sin objetos/plugins, sin frames, sin base ajena
+  assert.match(csp, /object-src 'none'/, 'sin plugins (object-src none)')
+  assert.match(csp, /frame-ancestors 'none'/, 'sin embebido en iframes ajenos')
+  assert.match(csp, /base-uri 'self'/, 'sin <base> de terceros (defensa de inyección)')
+  assert.match(csp, /form-action 'self'/, 'los formularios no apuntan a dominios ajenos')
+  // La SPA usa script y estilo inline (archivo único): están permitidos, pero
+  // el default-src 'self' limita todo lo demás al mismo origen.
+  assert.match(csp, /default-src 'self'/)
 })
 
 test('M12: nivelDeDesempeno viene del servicio único y devuelve MAYÚSCULAS', async () => {
