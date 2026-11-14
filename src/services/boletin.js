@@ -133,28 +133,34 @@ async function calcularBoletinCurso(db, curso, anio, periodoMax = 4) {
   const sede = estudiantes[0].sede
   const pesos = await pesosDelAnio(db, anio, sede)
 
-  // Áreas y materias del curso
-  const areas = await db.prepare(`
-    SELECT a.id AS "areaId", a.nombre
-    FROM area_cursos ac JOIN areas a ON a.id = ac.areaid
-    WHERE ac.curso = ?
-    ORDER BY a.creadoen ASC, a.nombre ASC
-  `).all(curso)
+  // Áreas y materias del curso (opcionales: si la instancia no las tiene
+  // configuradas, el boletín sigue funcionando sin áreas en lugar de 500)
+  let areas = []
+  try {
+    areas = await db.prepare(`
+      SELECT a.id AS "areaId", a.nombre
+      FROM area_cursos ac JOIN areas a ON a.id = ac.areaid
+      WHERE ac.curso = ?
+      ORDER BY a.creadoen ASC, a.nombre ASC
+    `).all(curso)
+  } catch { /* tabla de áreas no configurada en esta instancia */ }
 
   const materiasPorArea = new Map()
   if (areas.length) {
-    const ids = areas.map(a => a.areaId)
-    const marcas = ids.map(() => '?').join(',')
-    const filas = await db.prepare(`
-      SELECT am.areaid AS "areaId", am.materiaid AS "materiaId", am.porcentaje, m.nombre
-      FROM area_materias am JOIN materias m ON m.id = am.materiaid
-      WHERE am.areaid IN (${marcas})
-      ORDER BY m.nombre ASC
-    `).all(...ids)
-    for (const f of filas) {
-      if (!materiasPorArea.has(f.areaId)) materiasPorArea.set(f.areaId, [])
-      materiasPorArea.get(f.areaId).push({ materiaId: f.materiaId, nombre: f.nombre, ihs: f.porcentaje })
-    }
+    try {
+      const ids = areas.map(a => a.areaId)
+      const marcas = ids.map(() => '?').join(',')
+      const filas = await db.prepare(`
+        SELECT am.areaid AS "areaId", am.materiaid AS "materiaId", am.porcentaje, m.nombre
+        FROM area_materias am JOIN materias m ON m.id = am.materiaid
+        WHERE am.areaid IN (${marcas})
+        ORDER BY m.nombre ASC
+      `).all(...ids)
+      for (const f of filas) {
+        if (!materiasPorArea.has(f.areaId)) materiasPorArea.set(f.areaId, [])
+        materiasPorArea.get(f.areaId).push({ materiaId: f.materiaId, nombre: f.nombre, ihs: f.porcentaje })
+      }
+    } catch { /* tabla de area_materias no configurada en esta instancia */ }
   }
 
   // Notas originales del curso (una sola consulta)
@@ -170,13 +176,16 @@ async function calcularBoletinCurso(db, curso, anio, periodoMax = 4) {
     notasPorEstudiante.get(f.estudianteId).set(f.materiaId + '|' + f.periodo, f.definitiva)
   }
 
-  // Recuperaciones del curso (una sola consulta)
-  const filasRecuperaciones = await db.prepare(`
-    SELECT r.estudianteId, r.materiaId, r.periodo, r.valor
-    FROM boletin_recuperaciones r
-    JOIN estudiantes e ON e.id = r.estudianteId
-    WHERE e.curso = ? AND r.anio = ? AND r.periodo <= ?
-  `).all(curso, anio, Math.min(periodoMax, 3))
+  // Recuperaciones del curso (una sola consulta, opcional)
+  let filasRecuperaciones = []
+  try {
+    filasRecuperaciones = await db.prepare(`
+      SELECT r.estudianteId, r.materiaId, r.periodo, r.valor
+      FROM boletin_recuperaciones r
+      JOIN estudiantes e ON e.id = r.estudianteId
+      WHERE e.curso = ? AND r.anio = ? AND r.periodo <= ?
+    `).all(curso, anio, Math.min(periodoMax, 3))
+  } catch { /* tabla de recuperaciones no configurada en esta instancia */ }
   const recuperacionesPorEstudiante = new Map()
   for (const f of filasRecuperaciones) {
     if (!recuperacionesPorEstudiante.has(f.estudianteId)) recuperacionesPorEstudiante.set(f.estudianteId, new Map())

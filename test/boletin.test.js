@@ -326,3 +326,12 @@ test('mostrar_puesto = 0: promedio SÍ, puesto NO; toggle funciona', async () =>
   const bol2 = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tok1104 })
   assert.equal(bol2.data.puesto, 1, 'puesto restaurado')
 })
+
+test('boletín de 1ª: respuesta 200 (no error interno) para estudiante del curso', async () => {
+  const est1a = db.prepare("SELECT e.id, u.documento FROM estudiantes e JOIN usuarios u ON u.id=e.usuarioId WHERE e.curso='1A' AND u.activo=1 LIMIT 1").get()
+  assert.ok(est1a, 'existe al menos un estudiante de 1A en la BD ficticia')
+  const r = await api.get('/api/boletin/' + encodeURIComponent(est1a.id) + '?anio=' + anio, { token: tokenAdmin })
+  assert.equal(r.status, 200, 'boletín de 1ª no debe devolver 500: ' + JSON.stringify(r.data))
+  assert.ok(r.data.estudiante, 'el boletín lleva datos del estudiante')
+  assert.ok(Array.isArray(r.data.areas), 'el boletín lleva arreglo de áreas (vacío si no hay áreas configuradas)')
+})
