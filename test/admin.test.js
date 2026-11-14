@@ -263,3 +263,23 @@ test('DELETE /api/admin/cursos: inexistente → 404 y docente → 403', async ()
   const d = await api.delete('/api/admin/cursos/3Z', { token: tokenDocente })
   assert.equal(d.status, 403)
 })
+
+test('GET /api/admin/cursos-disponibles: cada curso trae su total de estudiantes activos y las secciones creadas sin estudiantes no desaparecen', async () => {
+  const r = await api.get('/api/admin/cursos-disponibles', { token: tokenAdmin })
+  assert.equal(r.status, 200)
+  assert.ok(r.data.cursos.length > 0)
+  for (const c of r.data.cursos) {
+    assert.equal(typeof c.totalEstudiantes, 'number', 'totalEstudiantes numérico en ' + c.curso)
+  }
+  // La sección 5G creada antes en este archivo quedó con su estudiante
+  // desactivado: sigue listada (vive en cursos_extra) con conteo 0
+  const g = r.data.cursos.find(c => c.curso === '5G')
+  assert.ok(g, 'la sección creada 5G sigue listada aunque no tenga estudiantes activos')
+  assert.equal(g.totalEstudiantes, 0)
+  // Consistencia con el listado paginado de estudiantes (mismo criterio activo=1)
+  const conEst = r.data.cursos.find(c => c.totalEstudiantes > 0)
+  if (conEst) {
+    const l = await api.get('/api/admin/estudiantes?curso=' + encodeURIComponent(conEst.curso) + '&limite=1', { token: tokenAdmin })
+    assert.equal(l.data.total, conEst.totalEstudiantes, 'el conteo de ' + conEst.curso + ' coincide con GET /estudiantes')
+  }
+})

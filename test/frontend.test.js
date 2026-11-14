@@ -784,6 +784,7 @@ test('mostrarToast: el mensaje se inserta como TEXTO, nunca como HTML', () => {
 const ONCLICK_SEGUROS = new Set([
   // IDs generados por el servidor (UUID)
   'a.id', 'e.id', 'p.id', 'm.id', 'd.id', 'o.id', 'c.id', 's.estudianteId',
+  'e.estudianteId', // id del estudiante que entrega /api/rendimiento/curso (UUID del servidor, mismo nivel de confianza que e.id)
   // Variables locales numéricas / de control
   'idx', 'i', 'pos', 'areaId', 'grupoIdx', 'id', 'currentPeriodo', 'p', // p = contador de paginación
   // Constantes del sistema
@@ -1386,7 +1387,7 @@ function extraerMenuAdmin() {
 
 test('menú del admin: cada ítem del arreglo apunta a un botón y una sección que existen en el HTML', () => {
   const menu = extraerMenuAdmin()
-  assert.equal(menu.length, 12, 'son 12 ítems en el menú')
+  assert.equal(menu.length, 13, 'son 13 ítems en el menú')
   for (const m of menu) {
     assert.ok(HTML.includes(`id="${m.nav}"`), `falta el botón #${m.nav} en el sidebar`)
     assert.ok(HTML.includes(`id="${m.seccion}"`), `falta la sección #${m.seccion} en el HTML`)
@@ -1399,8 +1400,8 @@ test('menú del admin: ni botones ni secciones quedan fuera del arreglo central'
   // arreglo MENU_ESTUDIANTE con sus nav-est-*
   const navsHtml = [...HTML.matchAll(/id="(nav-(?!est-|doc-)[a-z-]+)"/g)].map(x => x[1])
   const seccionesHtml = [...HTML.matchAll(/id="(admin-[a-z-]+-section)"/g)].map(x => x[1])
-  assert.equal(navsHtml.length, 12, 'hay exactamente 12 botones nav-* del ADMIN en el HTML')
-  assert.equal(seccionesHtml.length, 12, 'hay exactamente 12 secciones admin-*-section en el HTML')
+  assert.equal(navsHtml.length, 13, 'hay exactamente 13 botones nav-* del ADMIN en el HTML')
+  assert.equal(seccionesHtml.length, 13, 'hay exactamente 13 secciones admin-*-section en el HTML')
   for (const n of navsHtml) assert.ok(menu.some(m => m.nav === n), `el botón ${n} NO está en MENU_ADMIN: nunca se resaltaría`)
   for (const s of seccionesHtml) assert.ok(menu.some(m => m.seccion === s), `la sección ${s} NO está en MENU_ADMIN: nunca se ocultaría al cambiar de menú`)
 })
@@ -1411,7 +1412,38 @@ test('menú del admin: pares nav↔sección únicos en el arreglo (sin duplicado
   assert.equal(new Set(menu.map(m => m.seccion)).size, menu.length, 'ninguna sección repetida')
   const navs = new Set(menu.map(m => m.nav))
   const secciones = new Set(menu.map(m => m.seccion))
-  assert.equal(navs.size + secciones.size, 24, '12 navs + 12 secciones, todos distintos entre sí')
+  assert.equal(navs.size + secciones.size, 26, '13 navs + 13 secciones, todos distintos entre sí')
+})
+
+test('menú Cursos: listado con detalle por curso (notas por período, materias, áreas) y acciones sobre los estudiantes', () => {
+  const menu = extraerMenuAdmin()
+  const item = menu.find(m => m.nav === 'nav-cursos')
+  assert.ok(item, 'existe el ítem Cursos en MENU_ADMIN')
+  assert.equal(item.seccion, 'admin-cursos-section', 'apunta a su sección')
+  // Botón del sidebar cableado al cargador de la lista
+  const btn = HTML.match(/<button[^>]*id="nav-cursos"[^>]*>/)
+  assert.ok(btn, 'existe el botón #nav-cursos en el sidebar')
+  assert.match(btn[0], /cargarAdminCursos/, 'el botón llama a cargarAdminCursos')
+  // Contenedores de lista y de detalle
+  for (const id of ['admin-cursos-section', 'cursos-lista', 'cursos-grid', 'cursos-detalle']) {
+    assert.ok(HTML.includes(`id="${id}"`), `existe #${id}`)
+  }
+  // Funciones del flujo completo
+  for (const fn of ['cargarAdminCursos', 'verCursoDetalle', 'desactivarEstudiante', 'cargarCursosFiltro']) {
+    assert.match(HTML, new RegExp('function ' + fn), 'falta la función ' + fn)
+  }
+  // La tabla de estudiantes activos tiene su botón Desactivar (regla: nunca
+  // se borran, se desactivan conservando sus notas)
+  assert.match(HTML, /onclick="desactivarEstudiante\(/, 'los estudiantes activos tienen botón Desactivar')
+  // El detalle consume el servicio de rendimiento del curso y muestra las notas por período
+  assert.match(HTML, /\/api\/rendimiento\/curso/, 'el detalle usa GET /api/rendimiento/curso')
+  assert.match(HTML, /notasPorPeriodo/, 'el detalle usa las notasPorPeriodo del servicio')
+  // El filtro de estudiantes es un desplegable de cursos (con opción Todos)
+  assert.match(HTML, /<select[^>]*id="admin-est-curso"/, 'el filtro de curso de Estudiantes es un select')
+  const selCurso = HTML.match(/<select[^>]*id="admin-est-curso"[^>]*>([\s\S]*?)<\/select>/)
+  assert.ok(selCurso && selCurso[1].includes('Todos'), 'el desplegable tiene la opción Todos')
+  // Se reusa el eliminar de cursos desde la vista Cursos
+  assert.match(HTML, /function eliminarCursoDesdeCursos/, 'la vista Cursos puede eliminar una sección creada')
 })
 
 test('menú Crear: el hub de creación existe con sus formularios (materia, área, curso) y labels vinculadas', () => {

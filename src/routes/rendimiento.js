@@ -193,9 +193,17 @@ router.get('/curso', async (req, res) => {
       const filasDelEstudiante = consolidado.map(c => c.filas.find(f => f.estudianteId === e.estudianteId)).filter(Boolean)
       const vigentes = filasDelEstudiante.map(f => ultimaVigente(f.definitivas))
       const promGeneral = promedio(vigentes)
+      // Notas del estudiante POR PERÍODO: promedio de sus definitivas P1-P4
+      // entre materias (una materia sin nota en ese período no cuenta; la
+      // misma aritmética del promedio por período por materia)
+      const notasPorPeriodo = {}
+      for (let p = 1; p <= 4; p++) {
+        notasPorPeriodo[String(p)] = promedio(filasDelEstudiante.map(f => f.definitivas[p - 1]))
+      }
       return {
         estudianteId: e.estudianteId,
         nombre: e.nombre,
+        notasPorPeriodo,
         promedioGeneral: promGeneral,
         nivel: promGeneral !== null ? nivelDeDesempeno(promGeneral) : null,
         materiasEnRiesgo: vigentes.filter(v => v !== null && !aprueba(v)).length,

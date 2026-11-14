@@ -1113,6 +1113,7 @@ body::before {
       <div class="sidebar-nav">
         <div class="sidebar-indicador" id="sidebar-indicador" style="opacity:0;"></div>
         <button class="nav-item" onclick="conCarga(this, cargarAdminCrear)" id="nav-crear"><span class="icon" data-icon="mas"></span><span class="sidebar-txt"> Crear</span></button>
+        <button class="nav-item" onclick="conCarga(this, cargarAdminCursos)" id="nav-cursos"><span class="icon" data-icon="libro"></span><span class="sidebar-txt"> Cursos</span></button>
         <button class="nav-item" onclick="conCarga(this, cargarAdminProfesores)" id="nav-profesores"><span class="icon" data-icon="usuarios"></span><span class="sidebar-txt"> Profesores</span></button>
         <button class="nav-item" onclick="conCarga(this, cargarAdminAdmins)" id="nav-admins"><span class="icon" data-icon="escudo"></span><span class="sidebar-txt"> Admins</span></button>
         <button class="nav-item" onclick="conCarga(this, cargarAdminMaterias)" id="nav-materias"><span class="icon" data-icon="libro"></span><span class="sidebar-txt"> Materias</span></button>
@@ -1320,6 +1321,17 @@ body::before {
     </div>
   </div>
 
+  <!-- Cursos: listado general con conteo de estudiantes + vista de detalle
+       (estudiantes con sus notas por período, materias asignadas, áreas,
+       director; cambiar curso, desactivar y eliminar sección creada) -->
+  <div id="admin-cursos-section" style="display:none;">
+    <div id="cursos-lista">
+      <div style="font-size:15px;font-weight:700;color:var(--ink-900);font-family:var(--font-d);margin-bottom:12px;"><span class="icon" data-icon="libro"></span> Cursos</div>
+      <div id="cursos-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;"></div>
+    </div>
+    <div id="cursos-detalle" style="display:none;"></div>
+  </div>
+
   <div id="admin-profesores-section">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
       <div style="font-size:15px;font-weight:700;color:var(--ink-900);font-family:var(--font-d);">Profesores</div>
@@ -1493,7 +1505,7 @@ body::before {
         <input class="inp" id="admin-est-nombre" placeholder="Buscar por nombre" style="width:170px;" autocomplete="off" oninput="sugerenciasNombre()" onkeydown="teclaSugerencias(event)" onblur="setTimeout(cerrarSugerencias, 200)">
         <div id="admin-est-sugerencias" style="display:none;position:absolute;top:100%;left:0;min-width:240px;max-width:340px;z-index:60;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-sm);box-shadow:var(--shadow-card);max-height:260px;overflow-y:auto;margin-top:2px;"></div>
       </div>
-      <div><div class="lbl">Curso</div><input class="inp" id="admin-est-curso" placeholder="Ej: 5C" style="width:80px;"></div>
+      <div><div class="lbl">Curso</div><select class="sel" id="admin-est-curso"><option value="">Todos</option></select></div>
       <div><div class="lbl">Grado</div><select class="sel" id="admin-est-grado"><option value="">Todos</option></select></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn-sm primary" onclick="currentEstPage=1;cargarTablaEstudiantes()" style="font-weight:600;">Filtrar</button>
@@ -4026,6 +4038,7 @@ function mostrarToast(tipo, msg) {
 // demás y muestra solo la elegida: el menú se comporta como pestañas.
 const MENU_ADMIN = [
   { nav: 'nav-crear', seccion: 'admin-crear-section' },
+  { nav: 'nav-cursos', seccion: 'admin-cursos-section' },
   { nav: 'nav-profesores', seccion: 'admin-profesores-section' },
   { nav: 'nav-admins', seccion: 'admin-admins-section' },
   { nav: 'nav-materias', seccion: 'admin-materias-section' },
@@ -4348,7 +4361,7 @@ async function cargarCursosExtra() {
   }
 }
 
-async function eliminarCursoExtra(curso) {
+async function eliminarCursoExtra(curso, alTerminar) {
   confirmarAccion('¿Eliminar la sección ' + curso + '?\nSolo se elimina si no tiene estudiantes, asignaciones, dirección, columnas, áreas ni boletines publicados.', async (ok) => {
     if (!ok) return
     try {
@@ -4360,6 +4373,7 @@ async function eliminarCursoExtra(curso) {
       if (res.ok) {
         mostrarToast('ok', data.mensaje || 'Curso eliminado')
         _cursosParaAreas = null
+        if (typeof alTerminar === 'function') alTerminar()
       } else {
         mostrarToast('error', data.error || 'No se pudo eliminar')
       }
@@ -4368,6 +4382,134 @@ async function eliminarCursoExtra(curso) {
       mostrarToast('error', 'Error de conexión')
     }
   })
+}
+
+// ─── MENÚ CURSOS: listado general + detalle por curso ───
+// Lista: /cursos-disponibles (cursos con estudiantes activos + vigentes
+// fijos + secciones creadas desde el panel) con el conteo de estudiantes
+// de cada uno. Detalle (un curso por clic, nada proporcional al volumen):
+// rendimiento del curso (notas por período de cada estudiante), materias
+// asignadas, áreas, director, y las acciones por estudiante.
+async function cargarAdminCursos() {
+  mostrarSeccionAdmin('admin-cursos-section')
+  document.getElementById('cursos-lista').style.display = ''
+  document.getElementById('cursos-detalle').style.display = 'none'
+  _cursoDetalleActual = null
+  const grid = document.getElementById('cursos-grid')
+  grid.innerHTML = '<div style="color:var(--ink-400);font-size:13px;">Cargando cursos…</div>'
+  try {
+    const res = await fetch(API + '/api/admin/cursos-disponibles', { headers: { 'Authorization': 'Bearer ' + currentToken } })
+    if (!res.ok) {
+      grid.innerHTML = '<div style="color:var(--red-700);font-size:13px;">Error al cargar los cursos.</div>'
+      return
+    }
+    const data = await res.json()
+    const cursos = data.cursos || []
+    if (!cursos.length) {
+      grid.innerHTML = '<div style="color:var(--ink-400);font-size:13px;">No hay cursos todavía.</div>'
+      return
+    }
+    grid.innerHTML = cursos.map((c, i) =>
+      '<button onclick="verCursoDetalle(\'' + escArg(c.curso) + '\')" style="text-align:left;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:14px 16px;cursor:pointer;animation:filaEntra .25s var(--ease-out) both;animation-delay:' + (i * 20) + 'ms;">' +
+        '<div style="font-size:17px;font-weight:700;color:var(--burgundy-700);font-family:var(--font-d);">' + esc(c.curso) + '</div>' +
+        '<div style="font-size:12px;color:var(--ink-500);margin-top:4px;">Grado ' + esc(c.grado ?? '—') + ' · ' + esc(c.sede || '—') + '</div>' +
+        '<div style="font-size:12px;color:var(--ink-700);margin-top:8px;font-weight:600;">' + (c.totalEstudiantes ?? 0) + ' estudiante(s)</div>' +
+        '<div style="font-size:11px;color:var(--ink-400);margin-top:8px;">Ver detalle →</div>' +
+      '</button>'
+    ).join('')
+  } catch (e) {
+    grid.innerHTML = '<div style="color:var(--red-700);font-size:13px;">Error de conexión.</div>'
+  }
+}
+
+let _cursoDetalleActual = null
+
+function desactivarDesdeCurso(id, nombre) {
+  desactivarEstudiante(id, nombre, () => {
+    if (_cursoDetalleActual) verCursoDetalle(_cursoDetalleActual)
+  })
+}
+
+// Eliminar una sección creada desde la vista Cursos: mismo flujo de
+// confirmación y DELETE que el menú Crear; al terminar vuelve al listado.
+function eliminarCursoDesdeCursos(curso) {
+  eliminarCursoExtra(curso, () => cargarAdminCursos())
+}
+
+async function verCursoDetalle(curso) {
+  _cursoDetalleActual = curso
+  document.getElementById('cursos-lista').style.display = 'none'
+  const det = document.getElementById('cursos-detalle')
+  det.style.display = ''
+  det.innerHTML = '<div style="color:var(--ink-400);font-size:13px;">Cargando curso ' + esc(curso) + '…</div>'
+  const anio = new Date().getFullYear()
+  const aut = { 'Authorization': 'Bearer ' + currentToken }
+  try {
+    const [rRend, rAsig, rAreas, rDirs, rExtra] = await Promise.all([
+      fetch(API + '/api/rendimiento/curso?curso=' + encodeURIComponent(curso) + '&anio=' + anio, { headers: aut }),
+      fetch(API + '/api/admin/asignaciones?curso=' + encodeURIComponent(curso), { headers: aut }),
+      fetch(API + '/api/admin/areas?curso=' + encodeURIComponent(curso), { headers: aut }),
+      fetch(API + '/api/admin/directores', { headers: aut }),
+      fetch(API + '/api/admin/cursos/extra', { headers: aut }),
+    ])
+    const rend = rRend.ok ? await rRend.json() : null
+    const asigs = rAsig.ok ? await rAsig.json() : []
+    const areas = rAreas.ok ? await rAreas.json() : []
+    const dirs = rDirs.ok ? ((await rDirs.json()).directores || []) : []
+    const extras = rExtra.ok ? await rExtra.json() : []
+    const director = dirs.find(d => String(d.curso) === String(curso))
+    const esExtra = extras.some(x => String(x.curso) === String(curso))
+
+    let html = ''
+    // Cabecera: volver + título + eliminar (solo secciones creadas desde el panel)
+    html += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">' +
+      '<button class="btn-sm" onclick="cargarAdminCursos()" style="font-weight:600;">← Volver a cursos</button>' +
+      '<div style="font-size:15px;font-weight:700;color:var(--ink-900);font-family:var(--font-d);">Curso ' + esc(curso) + '</div>' +
+      (esExtra ? '<button class="btn-sm" onclick="eliminarCursoDesdeCursos(\'' + escArg(curso) + '\')" style="color:var(--red-700);font-weight:600;">Eliminar curso</button>' : '') +
+      '</div>'
+    // Director de grupo
+    html += '<div style="font-size:12.5px;color:var(--ink-700);margin-bottom:12px;">Director de grupo: <b>' + (director ? esc(director.docenteNombre) : '<span style="color:var(--ink-400);">sin asignar</span>') + '</b></div>'
+    // Materias asignadas y áreas del curso
+    const chips = lista => lista.map(t => '<span style="background:var(--cream-100);border:1px solid var(--line);border-radius:var(--r-sm);padding:4px 10px;font-size:12px;color:var(--ink-700);">' + t + '</span>').join(' ')
+    html += '<div style="background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:14px 16px;margin-bottom:12px;">' +
+      '<div style="font-size:12px;font-weight:700;color:var(--ink-400);margin-bottom:8px;">MATERIAS ASIGNADAS</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;">' + (asigs.length ? chips(asigs.map(a => esc(a.materia) + ' — ' + (a.profesor ? esc(a.profesor) : 'sin profesor'))) : '<span style="font-size:12.5px;color:var(--ink-400);">Sin materias asignadas todavía.</span>') + '</div>' +
+      '<div style="font-size:12px;font-weight:700;color:var(--ink-400);margin:12px 0 8px;">ÁREAS DEL CURSO</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;">' + (areas.length ? chips(areas.map(a => esc(a.nombre))) : '<span style="font-size:12.5px;color:var(--ink-400);">Sin áreas asignadas todavía.</span>') + '</div>' +
+      '</div>'
+    // Tabla de estudiantes con sus notas por período
+    const filaEst = (rend && rend.porEstudiante) || []
+    if (filaEst.length) {
+      const th = (t, izq) => '<th style="padding:10px 12px;text-align:' + (izq ? 'left' : 'center') + ';border-bottom:1px solid var(--line);">' + t + '</th>'
+      const celda = v => (v === null || v === undefined)
+        ? '<td style="padding:8px 10px;border-bottom:1px solid var(--line);text-align:center;color:var(--ink-400);">—</td>'
+        : '<td style="padding:8px 10px;border-bottom:1px solid var(--line);text-align:center;font-weight:600;">' + esc(String(v)) + '</td>'
+      html += '<div style="overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);margin-bottom:12px;">' +
+        '<table style="width:100%;border-collapse:collapse;font-size:13px;min-width:760px;"><thead><tr style="background:var(--cream-100);">' +
+        th('Estudiante', true) + th('P1') + th('P2') + th('P3') + th('P4') + th('Definitiva') + th('Nivel') + th('Acción') +
+        '</tr></thead><tbody>' +
+        filaEst.map(e => {
+          const np = e.notasPorPeriodo || {}
+          return '<tr>' +
+            '<td style="padding:8px 10px;border-bottom:1px solid var(--line);font-weight:600;">' + esc(e.nombre) + '</td>' +
+            celda(np['1']) + celda(np['2']) + celda(np['3']) + celda(np['4']) + celda(e.promedioGeneral) +
+            '<td style="padding:8px 10px;border-bottom:1px solid var(--line);text-align:center;font-size:12px;">' + esc(e.nivel || '—') + '</td>' +
+            '<td style="padding:8px 10px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap;">' +
+              '<button class="btn-sm" onclick="adminVerNotas(\'' + e.estudianteId + '\',\'' + escArg(e.nombre) + '\')" style="font-size:11px;">' + icon('ojo') + ' Ver notas</button> ' +
+              '<button class="btn-sm" onclick="abrirBoletinEstudiante(\'' + e.estudianteId + '\')" style="font-size:11px;">' + icon('documento') + ' Boletín</button> ' +
+              '<button class="btn-sm" onclick="adminMostrarModalCambioCurso(\'' + e.estudianteId + '\',\'' + escArg(e.nombre) + '\',\'' + escArg(curso) + '\')" style="font-size:11px;">' + icon('documento') + ' Cambiar curso</button> ' +
+              '<button class="btn-sm" onclick="desactivarDesdeCurso(\'' + e.estudianteId + '\',\'' + escArg(e.nombre) + '\')" style="font-size:11px;color:var(--red-700);">Desactivar</button>' +
+            '</td></tr>'
+        }).join('') +
+        '</tbody></table></div>'
+    } else {
+      html += '<div style="background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:20px;text-align:center;color:var(--ink-400);font-size:13px;">' +
+        (rRend.status === 404 ? 'Este curso no tiene estudiantes activos todavía.' : 'No se pudo cargar el rendimiento del curso.') + '</div>'
+    }
+    det.innerHTML = html
+  } catch (e) {
+    det.innerHTML = '<div style="color:var(--red-700);font-size:13px;">Error de conexión. <button class="btn-sm" onclick="cargarAdminCursos()" style="font-weight:600;">← Volver</button></div>'
+  }
 }
 
 async function alternarEditorMaterias(areaId) {
@@ -4646,6 +4788,29 @@ function reactivarEstudiante(id, nombre) {
       if (!res.ok) { const d = await res.json(); return mostrarToast('error', d.error || 'Error al reactivar') }
       mostrarToast('ok', nombre + ' reactivado')
       cargarTablaDesactivados(1)
+    } catch (e) {
+      mostrarToast('error', 'Error de conexión')
+    }
+  })
+}
+
+// Desactivar (retirar) un estudiante activo: NUNCA se borra — conserva sus
+// notas, asistencia y boletines, y puede reactivarse desde "Ver desactivados".
+// alTerminar (opcional): recarga alternativa; por defecto la tabla de activos.
+function desactivarEstudiante(id, nombre, alTerminar) {
+  confirmarAccion('\u00bfDesactivar a ' + nombre + '?\nNo se borra nada: conserva sus notas, asistencia y boletines. Podr\u00e1s reactivarlo desde "Ver desactivados".', async (ok) => {
+    if (!ok) return
+    try {
+      const res = await fetch(API + '/api/admin/estudiantes/' + id + '/activo', {
+        method: 'PUT',
+        headers: { 'Authorization': 'Bearer ' + currentToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ activo: false }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) { return mostrarToast('error', d.error || 'Error al desactivar') }
+      mostrarToast('ok', nombre + ' desactivado')
+      if (typeof alTerminar === 'function') alTerminar()
+      else cargarTablaEstudiantes()
     } catch (e) {
       mostrarToast('error', 'Error de conexión')
     }
@@ -6663,9 +6828,28 @@ async function cargarAdminEstudiantes() {
   if (selGrado.options.length <= 1) {
     selGrado.innerHTML = '<option value="">Todos</option>' + Array.from({length: 11}, (_, i) => i + 1).map(g => '<option value="' + g + '">' + g + '°</option>').join('')
   }
+  // Desplegable de cursos SOLO la primera vez (mismo criterio): así no hay
+  // que escribir el curso para filtrar
+  cargarCursosFiltro()
 
   currentEstPage = 1
   await cargarTablaEstudiantes()
+}
+
+// Pobla el desplegable de cursos del filtro con TODOS los cursos del
+// colegio (cursos-disponibles: con estudiantes, vigentes fijos y secciones
+// creadas). Si ya está poblado, no lo toca: conserva la selección.
+async function cargarCursosFiltro() {
+  const sel = document.getElementById('admin-est-curso')
+  if (!sel || sel.options.length > 1) return
+  try {
+    const res = await fetch(API + '/api/admin/cursos-disponibles', { headers: { 'Authorization': 'Bearer ' + currentToken } })
+    if (!res.ok) return
+    const data = await res.json()
+    const guardado = sel.value
+    sel.innerHTML = '<option value="">Todos</option>' + (data.cursos || []).map(c => '<option value="' + escArg(c.curso) + '">' + esc(c.curso) + '</option>').join('')
+    if (guardado) sel.value = guardado
+  } catch (e) { /* sin cursos cargados: el filtro queda en Todos */ }
 }
 
 async function cargarTablaEstudiantes() {
@@ -6702,7 +6886,7 @@ async function cargarTablaEstudiantes() {
           '<td style="padding:8px 10px;border-bottom:1px solid var(--line);">' + esc(e.curso) + '</td>' +
           '<td style="padding:8px 10px;border-bottom:1px solid var(--line);text-align:center;">' + e.grado + '°</td>' +
           '<td style="padding:8px 10px;border-bottom:1px solid var(--line);text-align:center;">' + jornadaBadge + '</td>' +
-          '<td style="padding:8px 10px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap;"><button class="btn-sm" onclick="adminVerNotas(\'' + e.id + '\',\'' + escArg(e.nombre) + '\')" style="font-size:11px;">' + icon('ojo') + ' Ver notas</button> <button class="btn-sm" onclick="abrirBoletinEstudiante(\'' + e.id + '\')" style="font-size:11px;">' + icon('documento') + ' Boletín</button> <button class="btn-sm" onclick="adminMostrarModalCambioCurso(\'' + e.id + '\',\'' + escArg(e.nombre) + '\',\'' + escArg(e.curso) + '\')" style="font-size:11px;">' + icon('documento') + ' Cambiar curso</button></td>' +
+          '<td style="padding:8px 10px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap;"><button class="btn-sm" onclick="adminVerNotas(\'' + e.id + '\',\'' + escArg(e.nombre) + '\')" style="font-size:11px;">' + icon('ojo') + ' Ver notas</button> <button class="btn-sm" onclick="abrirBoletinEstudiante(\'' + e.id + '\')" style="font-size:11px;">' + icon('documento') + ' Boletín</button> <button class="btn-sm" onclick="adminMostrarModalCambioCurso(\'' + e.id + '\',\'' + escArg(e.nombre) + '\',\'' + escArg(e.curso) + '\')" style="font-size:11px;">' + icon('documento') + ' Cambiar curso</button> <button class="btn-sm" onclick="desactivarEstudiante(\'' + e.id + '\',\'' + escArg(e.nombre) + '\')" style="font-size:11px;color:var(--red-700);">' + icon('estado') + ' Desactivar</button></td>' +
           '</tr>'
       }).join('')
     }
@@ -6856,7 +7040,10 @@ async function adminGuardarCambioCurso() {
     if (res.ok) {
       cerrarModalCambiarCurso()
       mostrarToast('ok', data.mensaje)
-      cargarTablaEstudiantes()
+      // Desde la vista de detalle de un curso, el estudiante ya no está
+      // ahí: refrescar ese detalle; si no, la tabla de Estudiantes
+      if (_cursoDetalleActual) verCursoDetalle(_cursoDetalleActual)
+      else cargarTablaEstudiantes()
     } else {
       err.textContent = data.error || 'Error al mover estudiante'
       err.style.display = 'block'

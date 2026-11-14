@@ -245,6 +245,23 @@ test('permisos: no-director 403; curso/estudiante ajeno 403; estudiante 403; adm
   assert.equal((await getCurso(tokDirector, 'curso=9999&anio=1999')).status, 400, 'año fuera de rango → 400')
 })
 
+test('GET /curso: cada estudiante trae sus notas por período (promedio de SUS definitivas P1-P4 entre materias)', async () => {
+  const r = await getCurso(tokDirector, 'curso=9999')
+  assert.equal(r.status, 200, JSON.stringify(r.data))
+  // Fixture conocido: est 1 → mat1 P=[7,8,6,9.5], mat2 P=[3,4,null,null]
+  // Por período: (7+3)/2=5, (8+4)/2=6, solo mat1 tiene P3/P4 → 6 y 9.5
+  const e1 = r.data.porEstudiante.find(x => x.estudianteId === estudiantesCreados[0].id)
+  assert.ok(e1, 'el estudiante 1 está en el panel del curso')
+  assert.deepEqual(e1.notasPorPeriodo, { '1': 5, '2': 6, '3': 6, '4': 9.5 })
+  // est 2 → mat1 P=[8,8.5,9,8], mat2 P=[6,6.2,null,null]
+  const e2 = r.data.porEstudiante.find(x => x.estudianteId === estudiantesCreados[1].id)
+  assert.deepEqual(e2.notasPorPeriodo, { '1': 7, '2': 7.35, '3': 9, '4': 8 })
+  // Un estudiante del curso SIN calificaciones: los 4 períodos en null
+  const sinNotas = r.data.porEstudiante.find(x => x.estudianteId === estudiantesCreados[3].id)
+  assert.ok(sinNotas, 'los estudiantes sin notas siguen en la lista')
+  assert.deepEqual(sinNotas.notasPorPeriodo, { '1': null, '2': null, '3': null, '4': null })
+})
+
 test('vista individual: SIN datos de terceros; comparación null con < 5 activos y presente con 5+', async () => {
   const est1 = estudiantesCreados[0]
   const r = await getEstudiante(tokDirector, 'estudianteId=' + est1.id)

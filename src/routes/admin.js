@@ -1035,6 +1035,22 @@ router.get('/cursos-disponibles', async (req, res) => {
     for (const c of CURSOS_VIGENTES) {
       if (!vistos.has(c)) agregar({ curso: c, ...derivarCurso(c) })
     }
+    // Las secciones creadas desde el panel también se listan aunque no
+    // tengan estudiantes activos (si no, desaparecerían al vaciarse)
+    const extras = await prisma._db.prepare('SELECT curso FROM cursos_extra').all()
+    for (const e of extras) {
+      if (!vistos.has(String(e.curso))) agregar({ curso: e.curso, ...derivarCurso(String(e.curso)) })
+    }
+    // Conteo de estudiantes ACTIVOS por curso (mismo criterio de
+    // GET /estudiantes: u.activo = 1) para el menú Cursos del admin
+    const conteos = await prisma._db.prepare(`
+      SELECT e.curso, COUNT(*) AS total
+      FROM estudiantes e JOIN usuarios u ON u.id = e.usuarioId
+      WHERE u.activo = 1
+      GROUP BY e.curso
+    `).all()
+    const porCurso = new Map(conteos.map(r => [String(r.curso), Number(r.total)]))
+    for (const c of vistos.values()) c.totalEstudiantes = porCurso.get(String(c.curso)) || 0
 
     const cursos = [...vistos.values()].sort((a, b) => String(a.curso).localeCompare(String(b.curso), undefined, { numeric: true }))
     res.json({ cursos })
