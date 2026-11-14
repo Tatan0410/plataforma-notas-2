@@ -460,6 +460,58 @@ router.post('/cursos', async (req, res) => {
   }
 })
 
+// Listado de SOLO las secciones creadas desde el panel (para el menú Crear:
+// ahí se ven con su botón de eliminar). Los vigentes fijos no viven aquí.
+router.get('/cursos/extra', async (req, res) => {
+  try {
+    const extras = await prisma._db.prepare('SELECT id, curso, creadoEn FROM cursos_extra ORDER BY curso').all()
+    res.json(extras.map(e => ({ id: e.id, curso: String(e.curso), creadoEn: e.creadoEn })))
+  } catch (error) {
+    console.error('Error GET /cursos/extra:', error)
+    res.status(500).json({ error: 'Error interno' })
+  }
+})
+
+// Eliminación de secciones creadas. SOLO cursos_extra: los vigentes
+// (1A-11F, 1104) son la base del colegio y no se eliminan. Un curso con
+// referencias (estudiantes, asignaciones, dirección, columnas, áreas o
+// boletines publicados) se rechaza con 409: nada queda colgando.
+router.delete('/cursos/:curso', async (req, res) => {
+  try {
+    const codigo = String(req.params.curso ?? '').trim().toUpperCase()
+    if (codigo !== '1104' && !/^([1-9]|1[01])[A-Z]$/.test(codigo)) {
+      return res.status(400).json({ error: 'Curso inválido' })
+    }
+    if (CURSOS_VIGENTES.includes(codigo)) {
+      return res.status(400).json({ error: 'El curso ' + codigo + ' es un curso vigente del colegio y no se puede eliminar' })
+    }
+    const existe = await prisma._db.prepare('SELECT id FROM cursos_extra WHERE curso = ?').get(codigo)
+    if (!existe) {
+      return res.status(404).json({ error: 'El curso ' + codigo + ' no existe o no fue creado desde el panel' })
+    }
+    const usos = await prisma._db.prepare(
+      'SELECT' +
+      ' (SELECT COUNT(*) FROM estudiantes WHERE curso = ?) AS e,' +
+      ' (SELECT COUNT(*) FROM docente_materias WHERE curso = ?) AS a,' +
+      ' (SELECT COUNT(*) FROM directores_grupo WHERE curso = ?) AS d,' +
+      ' (SELECT COUNT(*) FROM columnas WHERE curso = ?) AS c,' +
+      ' (SELECT COUNT(*) FROM area_cursos WHERE curso = ?) AS r,' +
+      ' (SELECT COUNT(*) FROM boletines_publicados WHERE curso = ?) AS b'
+    ).get(codigo, codigo, codigo, codigo, codigo, codigo)
+    const total = Number(usos.e) + Number(usos.a) + Number(usos.d) + Number(usos.c) + Number(usos.r) + Number(usos.b)
+    if (total > 0) {
+      return res.status(409).json({
+        error: 'El curso ' + codigo + ' tiene ' + total + ' registro(s) asociado(s) (estudiantes, asignaciones, dirección, columnas, áreas o boletines publicados) y no se puede eliminar. Mueve o desactiva primero lo que lo usa.',
+      })
+    }
+    await prisma._db.prepare('DELETE FROM cursos_extra WHERE curso = ?').run(codigo)
+    res.json({ mensaje: 'Curso ' + codigo + ' eliminado' })
+  } catch (error) {
+    console.error('Error DELETE /cursos/:curso:', error)
+    res.status(500).json({ error: 'Error interno' })
+  }
+})
+
 router.get('/asignaciones', async (req, res) => {
   try {
     // LEFT JOIN: una asignación puede estar "sin maestro" (docenteId NULL)

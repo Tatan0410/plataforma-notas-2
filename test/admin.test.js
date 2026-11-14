@@ -209,3 +209,57 @@ test('POST /api/admin/cursos requiere ADMIN (docente → 403)', async () => {
   const r = await api.post('/api/admin/cursos', { token: tokenDocente, body: { curso: '2G' } })
   assert.equal(r.status, 403)
 })
+
+test('GET /api/admin/cursos/extra lista solo las secciones creadas desde el panel', async () => {
+  const r = await api.get('/api/admin/cursos/extra', { token: tokenAdmin })
+  assert.equal(r.status, 200)
+  assert.ok(Array.isArray(r.data))
+  const e = r.data.find(x => x.curso === '1G')
+  assert.ok(e, 'la sección 1G creada antes en este archivo debe aparecer')
+  assert.ok(e.id, 'cada extra trae su id')
+})
+
+test('DELETE /api/admin/cursos/:curso elimina una sección creada y desaparece del listado', async () => {
+  const r = await api.delete('/api/admin/cursos/1G', { token: tokenAdmin })
+  assert.equal(r.status, 200)
+  const lista = (await api.get('/api/admin/cursos', { token: tokenAdmin })).data
+  assert.ok(!lista.includes('1G'), 'la sección eliminada ya no aparece en GET /cursos')
+  const extra = (await api.get('/api/admin/cursos/extra', { token: tokenAdmin })).data
+  assert.ok(!extra.some(x => x.curso === '1G'), 'ya no aparece en GET /cursos/extra')
+})
+
+test('DELETE /api/admin/cursos: los vigentes (1A-11F, 1104) NO se eliminan', async () => {
+  for (const c of ['1A', '11F', '1104']) {
+    const r = await api.delete('/api/admin/cursos/' + c, { token: tokenAdmin })
+    assert.equal(r.status, 400, `el vigente ${c} no se puede eliminar`)
+    const lista = (await api.get('/api/admin/cursos', { token: tokenAdmin })).data
+    assert.ok(lista.includes(c), `${c} sigue existiendo`)
+  }
+})
+
+test('DELETE /api/admin/cursos: curso con estudiantes → 409 y no borra nada', async () => {
+  const crear = await api.post('/api/admin/cursos', { token: tokenAdmin, body: { curso: '5G' } })
+  assert.equal(crear.status, 201)
+  const est = await api.post('/api/admin/estudiantes', {
+    token: tokenAdmin,
+    body: { curso: '5G', documento: '90099902', primerNombre: 'Temporal', primerApellido: 'Prueba' },
+  })
+  assert.equal(est.status, 201, 'el estudiante de prueba se matricula en 5G')
+  assert.ok(est.data.id, 'la creación del estudiante devuelve su id')
+
+  const del = await api.delete('/api/admin/cursos/5G', { token: tokenAdmin })
+  assert.equal(del.status, 409)
+  const lista = (await api.get('/api/admin/cursos', { token: tokenAdmin })).data
+  assert.ok(lista.includes('5G'), 'el curso con estudiantes sigue existiendo')
+
+  // Regla: los estudiantes NUNCA se borran, solo se desactivan (limpieza del test)
+  const off = await api.put('/api/admin/estudiantes/' + est.data.id + '/activo', { token: tokenAdmin, body: { activo: false } })
+  assert.equal(off.status, 200)
+})
+
+test('DELETE /api/admin/cursos: inexistente → 404 y docente → 403', async () => {
+  const r = await api.delete('/api/admin/cursos/9Z', { token: tokenAdmin })
+  assert.equal(r.status, 404)
+  const d = await api.delete('/api/admin/cursos/3Z', { token: tokenDocente })
+  assert.equal(d.status, 403)
+})

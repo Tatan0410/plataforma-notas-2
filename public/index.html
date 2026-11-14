@@ -1277,6 +1277,7 @@ body::before {
       <div style="font-size:13px;font-weight:600;color:var(--ink-900);margin-bottom:4px;">Estudiante</div>
       <div style="font-size:11.5px;color:var(--ink-500);margin-bottom:10px;">Se crea uno por uno, tal cual como funciona ahora. La contraseña inicial es su número de documento.</div>
       <button class="btn-sm success" onclick="mostrarModalEstudianteNuevo()" style="font-weight:600;"><span class="icon" data-icon="mas"></span> Agregar estudiante</button>
+      <div style="font-size:11px;color:var(--ink-400);margin-top:8px;">Para retirar a un estudiante (nunca se borra: se desactiva conservando sus notas y boletines), ve a la pestaña Estudiantes → Desactivar.</div>
     </div>
 
     <!-- Admin / Secretario: reusa el flujo de siempre -->
@@ -1315,6 +1316,7 @@ body::before {
         <div><button class="btn-sm primary" onclick="conCarga(this, crearCursoDesdePanel)" style="font-weight:600;"><span class="icon" data-icon="mas"></span> Crear curso</button></div>
       </div>
       <div class="error-msg" id="crear-curso-error" role="alert" aria-live="polite" style="display:none;margin-top:8px;"></div>
+      <div id="crear-lista-cursos" style="margin-top:12px;"></div>
     </div>
   </div>
 
@@ -4242,6 +4244,7 @@ async function crearArea() {
 // de la sección. Mismo estándar que el resto: errores por texto escapado.
 function cargarAdminCrear() {
   mostrarSeccionAdmin('admin-crear-section')
+  cargarCursosExtra()
 }
 
 async function crearMateriaDesdePanel() {
@@ -4316,9 +4319,55 @@ async function crearCursoDesdePanel() {
     inp.value = ''
     mostrarToast('ok', 'Curso creado: ' + codigo)
     _cursosParaAreas = null // los modales de estudiante lo recargan con la sección nueva
+    await cargarCursosExtra()
   } catch (e) {
     mostrarCursoError('Error de conexión')
   }
+}
+
+// Lista de secciones creadas desde el panel, con su botón Eliminar.
+// Todo lo que viene del servidor va escapado (esc para HTML, escArg
+// para el argumento del onclick), como en el resto del panel.
+async function cargarCursosExtra() {
+  const cont = document.getElementById('crear-lista-cursos')
+  if (!cont) return
+  try {
+    const res = await fetch(API + '/api/admin/cursos/extra', { headers: { 'Authorization': 'Bearer ' + currentToken } })
+    if (!res.ok) { cont.innerHTML = ''; return }
+    const extras = await res.json()
+    if (!extras.length) { cont.innerHTML = ''; return }
+    cont.innerHTML = '<div style="font-size:11px;color:var(--ink-400);margin-bottom:6px;">Secciones creadas desde el panel (se pueden eliminar si no tienen estudiantes ni asignaciones):</div>' +
+      extras.map(c =>
+        '<div style="display:flex;align-items:center;gap:8px;padding:4px 0;">' +
+        '<span style="font-weight:600;">' + esc(c.curso) + '</span>' +
+        '<button class="btn-sm" onclick="eliminarCursoExtra(\'' + escArg(c.curso) + '\')" style="font-size:11px;color:var(--red-700);">Eliminar</button>' +
+        '</div>'
+      ).join('')
+  } catch (e) {
+    cont.innerHTML = ''
+  }
+}
+
+async function eliminarCursoExtra(curso) {
+  confirmarAccion('¿Eliminar la sección ' + curso + '?\nSolo se elimina si no tiene estudiantes, asignaciones, dirección, columnas, áreas ni boletines publicados.', async (ok) => {
+    if (!ok) return
+    try {
+      const res = await fetch(API + '/api/admin/cursos/' + encodeURIComponent(curso), {
+        method: 'DELETE',
+        headers: { 'Authorization': 'Bearer ' + currentToken }
+      })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok) {
+        mostrarToast('ok', data.mensaje || 'Curso eliminado')
+        _cursosParaAreas = null
+      } else {
+        mostrarToast('error', data.error || 'No se pudo eliminar')
+      }
+      await cargarCursosExtra()
+    } catch (e) {
+      mostrarToast('error', 'Error de conexión')
+    }
+  })
 }
 
 async function alternarEditorMaterias(areaId) {

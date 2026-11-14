@@ -1430,6 +1430,14 @@ test('menú Crear: el hub de creación existe con sus formularios (materia, áre
   }
   // El error del curso se anuncia para lectores de pantalla
   assert.match(HTML, /id="crear-curso-error"[^>]*role="alert"/, 'el error del curso tiene role=alert')
+  // Ciclo completo crear↔eliminar: la lista de secciones creadas con su botón
+  // Eliminar vive en la misma tarjeta, y el flujo del estudiante explica la
+  // desactivación (regla: nunca se borran, se desactivan)
+  assert.match(HTML, /id="crear-lista-cursos"/, 'la tarjeta de curso lista las secciones creadas')
+  for (const fn of ['cargarCursosExtra', 'eliminarCursoExtra']) {
+    assert.match(HTML, new RegExp('function ' + fn), 'falta la función ' + fn)
+  }
+  assert.match(HTML, /nunca se borra: se desactiva/, 'la tarjeta de estudiante explica la regla de desactivación')
 })
 
 test('crearCursoDesdePanel: valida el formato en el cliente (no golpea la API) y envía el código en mayúsculas', async () => {
@@ -1445,6 +1453,7 @@ test('crearCursoDesdePanel: valida el formato en el cliente (no golpea la API) y
     function mostrarCursoError(m) { errores.push(m) }
     function ocultarCursoError() {}
     function mostrarToast() {}
+    async function cargarCursosExtra() {}
     ${extraerFuncion('crearCursoDesdePanel')}
   `
   const fetchOriginal = globalThis.fetch
