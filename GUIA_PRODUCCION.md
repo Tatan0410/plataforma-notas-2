@@ -123,7 +123,7 @@ Hay dos caminos; elige uno y hazlo en una rama:
 - Ventaja: migraciones futuras con `prisma migrate`.
 
 **B. `pg` manteniendo el SQL crudo (menos cambios)**
-- Pool con `pg` (`max: 10`, SSL `rejectUnauthorized: false` en Supabase).
+- Pool con `pg` (`max: 10`; en Supabase se valida la cadena TLS contra la CA raíz pineada `supabase/supabase-root-2021-ca.pem` — ver `volcar-a-postgres.js`).
 - Adaptador mínimo para no tocar 400 call sites:
   ```js
   // convierte ? → $1, $2 … (el contador va aparte del offset del match)

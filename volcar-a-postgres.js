@@ -6,6 +6,7 @@
 // =====================================================
 require('dotenv').config()
 const Database = require('better-sqlite3')
+const fs = require('node:fs')
 const path = require('node:path')
 const { Pool } = require('pg')
 
@@ -15,11 +16,17 @@ if (!process.env.DATABASE_URL) {
 }
 
 const sqlite = new Database(path.resolve(__dirname, 'prisma/dev.db'))
+// TLS estricto: la cadena de Supabase se valida contra su CA raíz oficial
+// (pineada en supabase/supabase-root-2021-ca.pem, huella verificada sobre la
+// conexión viva). No se desactiva la verificación del certificado.
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   max: 5,
   prepare: false,
-  ssl: { rejectUnauthorized: false },
+  ssl: {
+    ca: fs.readFileSync(path.join(__dirname, 'supabase', 'supabase-root-2021-ca.pem'), 'utf8'),
+    rejectUnauthorized: true,
+  },
 })
 
 // Orden de inserción = orden de dependencias de FKs (padres antes que hijos)
