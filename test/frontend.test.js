@@ -1361,7 +1361,7 @@ test('htmlEncabezadoImpresionRend: membrete institucional sin datos inventados',
     ${extraerFuncion('pieImpresionRend')}
     return htmlEncabezadoImpresionRend({ estudiante: { nombre: 'EST ' + ${JSON.stringify(XSS_TAG)}, curso: '9999' }, anio: '2026' }) + pieImpresionRend()
   `)()
-  assert.ok(html.includes('Institución Educativa COLMETRO'), 'el nombre institucional es el oficial del portal')
+  assert.ok(html.includes('Colmetro 2000'), 'el nombre institucional es el oficial del portal')
   assert.ok(html.includes('14/10/2026 (hora de Colombia)'), 'la fecha de impresión va en hora de Colombia')
   assert.ok(html.includes('Reunión de padres de familia'), 'el encabezado declara el propósito')
   assert.ok(html.includes('Documento informativo para reunión de padres de familia'), 'el pie informativo está presente')
