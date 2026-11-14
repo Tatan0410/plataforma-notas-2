@@ -19,6 +19,7 @@
 //  * Las fechas viajan como TEXT ISO-8601 en ambos motores.
 // =====================================================
 
+const fs = require('fs')
 const path = require('node:path')
 const { AsyncLocalStorage } = require('node:async_hooks')
 
@@ -144,6 +145,7 @@ class ClientePostgres {
 
   static desdeUrl(url) {
     const { Pool } = require('pg')
+    const ca = fs.readFileSync(path.resolve(__dirname, '../../supabase/supabase-root-2021-ca.pem'), 'utf8')
     const pool = new Pool({
       connectionString: url,
       // Supavisor transaction mode (Supabase 6543) multiplexa de por sí: cada
@@ -156,6 +158,7 @@ class ClientePostgres {
       prepare: false,
       statement_timeout: 20000,
       idleTimeoutMillis: 30000,
+      ssl: { ca, rejectUnauthorized: true },
     })
     return new ClientePostgres(pool, { esPoolPg: true })
   }
