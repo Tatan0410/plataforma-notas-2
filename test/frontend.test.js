@@ -1386,7 +1386,7 @@ function extraerMenuAdmin() {
 
 test('menú del admin: cada ítem del arreglo apunta a un botón y una sección que existen en el HTML', () => {
   const menu = extraerMenuAdmin()
-  assert.equal(menu.length, 11, 'son 11 ítems en el menú')
+  assert.equal(menu.length, 12, 'son 12 ítems en el menú')
   for (const m of menu) {
     assert.ok(HTML.includes(`id="${m.nav}"`), `falta el botón #${m.nav} en el sidebar`)
     assert.ok(HTML.includes(`id="${m.seccion}"`), `falta la sección #${m.seccion} en el HTML`)
@@ -1399,8 +1399,8 @@ test('menú del admin: ni botones ni secciones quedan fuera del arreglo central'
   // arreglo MENU_ESTUDIANTE con sus nav-est-*
   const navsHtml = [...HTML.matchAll(/id="(nav-(?!est-|doc-)[a-z-]+)"/g)].map(x => x[1])
   const seccionesHtml = [...HTML.matchAll(/id="(admin-[a-z-]+-section)"/g)].map(x => x[1])
-  assert.equal(navsHtml.length, 11, 'hay exactamente 11 botones nav-* del ADMIN en el HTML')
-  assert.equal(seccionesHtml.length, 11, 'hay exactamente 11 secciones admin-*-section en el HTML')
+  assert.equal(navsHtml.length, 12, 'hay exactamente 12 botones nav-* del ADMIN en el HTML')
+  assert.equal(seccionesHtml.length, 12, 'hay exactamente 12 secciones admin-*-section en el HTML')
   for (const n of navsHtml) assert.ok(menu.some(m => m.nav === n), `el botón ${n} NO está en MENU_ADMIN: nunca se resaltaría`)
   for (const s of seccionesHtml) assert.ok(menu.some(m => m.seccion === s), `la sección ${s} NO está en MENU_ADMIN: nunca se ocultaría al cambiar de menú`)
 })
@@ -1411,7 +1411,61 @@ test('menú del admin: pares nav↔sección únicos en el arreglo (sin duplicado
   assert.equal(new Set(menu.map(m => m.seccion)).size, menu.length, 'ninguna sección repetida')
   const navs = new Set(menu.map(m => m.nav))
   const secciones = new Set(menu.map(m => m.seccion))
-  assert.equal(navs.size + secciones.size, 22, '11 navs + 11 secciones, todos distintos entre sí')
+  assert.equal(navs.size + secciones.size, 24, '12 navs + 12 secciones, todos distintos entre sí')
+})
+
+test('menú Crear: el hub de creación existe con sus formularios (materia, área, curso) y labels vinculadas', () => {
+  const menu = extraerMenuAdmin()
+  const item = menu.find(m => m.nav === 'nav-crear')
+  assert.ok(item, 'existe el ítem Crear en MENU_ADMIN')
+  assert.equal(item.seccion, 'admin-crear-section', 'el ítem Crear apunta a su sección')
+  // El botón del sidebar carga la sección con la función dedicada
+  const btnCrear = HTML.match(/<button[^>]*id="nav-crear"[^>]*>/)
+  assert.ok(btnCrear, 'existe el botón #nav-crear en el sidebar')
+  assert.match(btnCrear[0], /cargarAdminCrear/, 'el botón Crear llama a cargarAdminCrear')
+  // Formularios inline con sus labels vinculadas (accesibilidad)
+  for (const [id, label] of [['crear-input-materia', 'crear-input-materia'], ['crear-input-area', 'crear-input-area'], ['crear-input-curso', 'crear-input-curso']]) {
+    assert.match(HTML, new RegExp('for="' + label + '"'), `el input ${id} tiene su <label for>`)
+    assert.match(HTML, new RegExp('id="' + id + '"'), `existe el input #${id}`)
+  }
+  // El error del curso se anuncia para lectores de pantalla
+  assert.match(HTML, /id="crear-curso-error"[^>]*role="alert"/, 'el error del curso tiene role=alert')
+})
+
+test('crearCursoDesdePanel: valida el formato en el cliente (no golpea la API) y envía el código en mayúsculas', async () => {
+  const llamadas = []
+  const errores = []
+  const elementos = {
+    'crear-input-curso': { value: '6g' },
+    'crear-curso-error': { style: {}, textContent: '' },
+  }
+  const document = { getElementById: id => elementos[id] }
+  const globals = `
+    let API = 'http://x', currentToken = 'tok'
+    function mostrarCursoError(m) { errores.push(m) }
+    function ocultarCursoError() {}
+    function mostrarToast() {}
+    ${extraerFuncion('crearCursoDesdePanel')}
+  `
+  const fetchOriginal = globalThis.fetch
+  globalThis.fetch = async (url, opts) => { llamadas.push([url, opts]); return { ok: true, json: async () => ({}) } }
+  const correr = body => new Function('document', 'errores', globals + '\n' + body)(document, errores)
+  try {
+    // '6g' en minúsculas se normaliza a '6G' y la llamada va con '6G'
+    await correr('return crearCursoDesdePanel()')
+    assert.equal(llamadas.length, 1, 'formato válido: llama a la API')
+    assert.ok(llamadas[0][0].includes('/api/admin/cursos'), 'la llamada va a /api/admin/cursos')
+    assert.equal(JSON.parse(llamadas[0][1].body).curso, '6G', 'el código va en mayúsculas')
+
+    // Formato inválido: NO golpea la API y muestra el error
+    llamadas.length = 0
+    elementos['crear-input-curso'].value = '12A'
+    await correr('return crearCursoDesdePanel()')
+    assert.equal(llamadas.length, 0, 'formato inválido: NO llama a la API')
+    assert.equal(errores.length, 1, 'muestra el error de formato al usuario')
+  } finally {
+    globalThis.fetch = fetchOriginal
+  }
 })
 
 test('mostrarSeccionAdmin: muestra SOLO la sección pedida y oculta todas las demás', () => {

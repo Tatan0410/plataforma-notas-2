@@ -1112,6 +1112,7 @@ body::before {
       <div class="sidebar-titulo">Menu</div>
       <div class="sidebar-nav">
         <div class="sidebar-indicador" id="sidebar-indicador" style="opacity:0;"></div>
+        <button class="nav-item" onclick="conCarga(this, cargarAdminCrear)" id="nav-crear"><span class="icon" data-icon="mas"></span><span class="sidebar-txt"> Crear</span></button>
         <button class="nav-item" onclick="conCarga(this, cargarAdminProfesores)" id="nav-profesores"><span class="icon" data-icon="usuarios"></span><span class="sidebar-txt"> Profesores</span></button>
         <button class="nav-item" onclick="conCarga(this, cargarAdminAdmins)" id="nav-admins"><span class="icon" data-icon="escudo"></span><span class="sidebar-txt"> Admins</span></button>
         <button class="nav-item" onclick="conCarga(this, cargarAdminMaterias)" id="nav-materias"><span class="icon" data-icon="libro"></span><span class="sidebar-txt"> Materias</span></button>
@@ -1259,6 +1260,62 @@ body::before {
       </table>
     </div>
     <div id="admin-obs-pagination" style="display:flex;gap:8px;justify-content:center;margin-top:12px;"></div>
+  </div>
+
+  <div id="admin-crear-section" style="display:none;">
+    <div style="font-size:15px;font-weight:700;color:var(--ink-900);font-family:var(--font-d);margin-bottom:12px;"><span class="icon" data-icon="mas"></span> Crear</div>
+
+    <!-- Profesor: reusa el modal existente, mismo flujo de siempre -->
+    <div style="background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px;margin-bottom:12px;">
+      <div style="font-size:13px;font-weight:600;color:var(--ink-900);margin-bottom:4px;">Profesor</div>
+      <div style="font-size:11.5px;color:var(--ink-500);margin-bottom:10px;">La contraseña inicial es la que escribas en el formulario. Después asígnale cursos y materias en Asignaciones.</div>
+      <button class="btn-sm success" onclick="mostrarModalProfesor()" style="font-weight:600;"><span class="icon" data-icon="mas"></span> Agregar profesor</button>
+    </div>
+
+    <!-- Estudiante: uno por uno, igual que siempre (contraseña inicial = documento) -->
+    <div style="background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px;margin-bottom:12px;">
+      <div style="font-size:13px;font-weight:600;color:var(--ink-900);margin-bottom:4px;">Estudiante</div>
+      <div style="font-size:11.5px;color:var(--ink-500);margin-bottom:10px;">Se crea uno por uno, tal cual como funciona ahora. La contraseña inicial es su número de documento.</div>
+      <button class="btn-sm success" onclick="mostrarModalEstudianteNuevo()" style="font-weight:600;"><span class="icon" data-icon="mas"></span> Agregar estudiante</button>
+    </div>
+
+    <!-- Admin / Secretario: reusa el flujo de siempre -->
+    <div style="background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px;margin-bottom:12px;">
+      <div style="font-size:13px;font-weight:600;color:var(--ink-900);margin-bottom:4px;">Administrador o Secretario/a</div>
+      <div style="font-size:11.5px;color:var(--ink-500);margin-bottom:10px;">El secretario/a además firma los boletines oficiales.</div>
+      <button class="btn-sm success" onclick="mostrarModalAdmin()" style="font-weight:600;"><span class="icon" data-icon="mas"></span> Crear admin / secretario</button>
+    </div>
+
+    <!-- Materia -->
+    <div style="background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px;margin-bottom:12px;">
+      <div style="font-size:13px;font-weight:600;color:var(--ink-900);margin-bottom:10px;">Materia</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
+        <div><label class="lbl" for="crear-input-materia">Nombre de la materia</label><input class="inp" id="crear-input-materia" placeholder="Ej: Matemáticas" style="width:220px;"></div>
+        <div><button class="btn-sm primary" onclick="conCarga(this, crearMateriaDesdePanel)" style="font-weight:600;"><span class="icon" data-icon="mas"></span> Crear materia</button></div>
+      </div>
+      <div style="font-size:11px;color:var(--ink-400);margin-top:8px;">Para asignarla a un curso y darle maestro, ve a la pestaña Asignaciones.</div>
+    </div>
+
+    <!-- Área -->
+    <div style="background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px;margin-bottom:12px;">
+      <div style="font-size:13px;font-weight:600;color:var(--ink-900);margin-bottom:10px;">Área</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
+        <div><label class="lbl" for="crear-input-area">Nombre del área</label><input class="inp" id="crear-input-area" placeholder="Ej: Área de Matemáticas" style="width:220px;"></div>
+        <div><button class="btn-sm primary" onclick="conCarga(this, crearAreaDesdePanel)" style="font-weight:600;"><span class="icon" data-icon="mas"></span> Crear área</button></div>
+      </div>
+      <div style="font-size:11px;color:var(--ink-400);margin-top:8px;">Después agrégale las materias con sus porcentajes en la pestaña Áreas (el acumulado no puede pasar de 100%).</div>
+    </div>
+
+    <!-- Curso: secciones nuevas dentro de grados existentes -->
+    <div style="background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px;margin-bottom:12px;">
+      <div style="font-size:13px;font-weight:600;color:var(--ink-900);margin-bottom:4px;">Curso (sección nueva)</div>
+      <div style="font-size:11.5px;color:var(--ink-500);margin-bottom:10px;">Crea un salón adicional dentro de un grado existente (ej. 6G). Los cursos 1A a 11F ya existen por defecto.</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
+        <div><label class="lbl" for="crear-input-curso">Grado y letra</label><input class="inp" id="crear-input-curso" placeholder="Ej: 6G" maxlength="3" style="width:90px;text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
+        <div><button class="btn-sm primary" onclick="conCarga(this, crearCursoDesdePanel)" style="font-weight:600;"><span class="icon" data-icon="mas"></span> Crear curso</button></div>
+      </div>
+      <div class="error-msg" id="crear-curso-error" role="alert" aria-live="polite" style="display:none;margin-top:8px;"></div>
+    </div>
   </div>
 
   <div id="admin-profesores-section">
@@ -3966,6 +4023,7 @@ function mostrarToast(tipo, msg) {
 // sidebar y su contenedor en el HTML). mostrarSeccionAdmin oculta TODAS las
 // demás y muestra solo la elegida: el menú se comporta como pestañas.
 const MENU_ADMIN = [
+  { nav: 'nav-crear', seccion: 'admin-crear-section' },
   { nav: 'nav-profesores', seccion: 'admin-profesores-section' },
   { nav: 'nav-admins', seccion: 'admin-admins-section' },
   { nav: 'nav-materias', seccion: 'admin-materias-section' },
@@ -4174,6 +4232,92 @@ async function crearArea() {
     await cargarAreasLista()
   } catch (e) {
     mostrarToast('error', 'Error de conexi\u00f3n')
+  }
+}
+
+// ─── MENÚ CREAR (hub de creación del panel admin) ───
+// Un solo lugar para crear profesores, estudiantes, admins, materias,
+// áreas y cursos. Profesor/Estudiante/Admin reusan los modales existentes
+// (mismo flujo de siempre); materia/área/curso se crean inline sin salir
+// de la sección. Mismo estándar que el resto: errores por texto escapado.
+function cargarAdminCrear() {
+  mostrarSeccionAdmin('admin-crear-section')
+}
+
+async function crearMateriaDesdePanel() {
+  const inp = document.getElementById('crear-input-materia')
+  const nombre = inp.value.trim()
+  if (!nombre) { mostrarToast('error', 'Escribe el nombre de la materia'); return }
+  try {
+    const res = await fetch(API + '/api/admin/materias', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + currentToken },
+      body: JSON.stringify({ nombre })
+    })
+    const data = await res.json()
+    if (!res.ok) { mostrarToast('error', data.error || 'No se pudo crear la materia'); return }
+    inp.value = ''
+    mostrarToast('ok', 'Materia creada: ' + (data.nombre || nombre))
+    _materiasLista = [] // refresca el cache del editor de áreas
+  } catch (e) {
+    mostrarToast('error', 'Error de conexión')
+  }
+}
+
+async function crearAreaDesdePanel() {
+  const inp = document.getElementById('crear-input-area')
+  const nombre = inp.value.trim()
+  if (!nombre) { mostrarToast('error', 'Escribe el nombre del área'); return }
+  try {
+    const res = await fetch(API + '/api/admin/areas', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + currentToken },
+      body: JSON.stringify({ nombre, materias: [] })
+    })
+    const data = await res.json()
+    if (!res.ok) { mostrarToast('error', data.error || 'No se pudo crear el área'); return }
+    inp.value = ''
+    mostrarToast('ok', 'Área creada: ' + data.nombre)
+    _materiasLista = []
+  } catch (e) {
+    mostrarToast('error', 'Error de conexión')
+  }
+}
+
+function mostrarCursoError(msg) {
+  const el = document.getElementById('crear-curso-error')
+  el.textContent = msg // SIEMPRE texto, nunca HTML
+  el.style.display = 'block'
+}
+
+function ocultarCursoError() {
+  const el = document.getElementById('crear-curso-error')
+  if (el) el.style.display = 'none'
+}
+
+// Misma validación que el backend (grado 1-11 + letra A-Z): el cliente
+// la adelanta para no golpear la API con formatos imposibles; el
+// servidor sigue siendo la fuente de verdad.
+async function crearCursoDesdePanel() {
+  const inp = document.getElementById('crear-input-curso')
+  ocultarCursoError()
+  const codigo = inp.value.trim().toUpperCase()
+  if (!/^([1-9]|1[01])[A-Z]$/.test(codigo)) {
+    return mostrarCursoError('Formato inválido: usa el grado (1-11) y una letra (ej. 6G)')
+  }
+  try {
+    const res = await fetch(API + '/api/admin/cursos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + currentToken },
+      body: JSON.stringify({ curso: codigo })
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) { return mostrarCursoError(data.error || 'No se pudo crear el curso') }
+    inp.value = ''
+    mostrarToast('ok', 'Curso creado: ' + codigo)
+    _cursosParaAreas = null // los modales de estudiante lo recargan con la sección nueva
+  } catch (e) {
+    mostrarCursoError('Error de conexión')
   }
 }
 

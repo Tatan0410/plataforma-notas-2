@@ -178,3 +178,34 @@ test('eliminar profesor → desaparece del listado', async () => {
   const listaDespues = (await api.get('/api/admin/profesores', { token: tokenAdmin })).data
   assert.ok(!listaDespues.some(p => p.id === idNuevo))
 })
+
+// ─── CURSOS: creación de secciones nuevas (ej. 1G, 6H) ───
+
+test('POST /api/admin/cursos crea una sección nueva y aparece en el listado', async () => {
+  const ok = await api.post('/api/admin/cursos', { token: tokenAdmin, body: { curso: '1G' } })
+  assert.equal(ok.status, 201)
+  assert.equal(ok.data.curso, '1G')
+
+  // Persistente: vive en BD, no solo en la respuesta
+  const lista = (await api.get('/api/admin/cursos', { token: tokenAdmin })).data
+  assert.ok(lista.includes('1G'), 'la sección nueva debe aparecer en GET /admin/cursos')
+})
+
+test('POST /api/admin/cursos: formato inválido → 400 (grado 1-11 + una letra A-Z)', async () => {
+  for (const mal of ['12A', 'G', '1', '1a', '1GG', 'abc', '', '  ', null]) {
+    const r = await api.post('/api/admin/cursos', { token: tokenAdmin, body: { curso: mal } })
+    assert.equal(r.status, 400, `"${mal}" debe ser 400`)
+  }
+})
+
+test('POST /api/admin/cursos: duplicado (vigente o ya creado) → 409', async () => {
+  const vigente = await api.post('/api/admin/cursos', { token: tokenAdmin, body: { curso: '1A' } })
+  assert.equal(vigente.status, 409)
+  const repetido = await api.post('/api/admin/cursos', { token: tokenAdmin, body: { curso: '1G' } })
+  assert.equal(repetido.status, 409)
+})
+
+test('POST /api/admin/cursos requiere ADMIN (docente → 403)', async () => {
+  const r = await api.post('/api/admin/cursos', { token: tokenDocente, body: { curso: '2G' } })
+  assert.equal(r.status, 403)
+})

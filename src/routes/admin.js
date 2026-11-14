@@ -406,10 +406,56 @@ router.get('/cursos', async (req, res) => {
         vistos.set(c, { curso: c, grado: d.grado, sede: d.sede, jornada: d.jornada })
       }
     }
+    // Secciones creadas desde el panel (cursos_extra): también aparecen
+    // aunque aún no tengan estudiantes matriculados
+    const extras = await prisma._db.prepare('SELECT curso FROM cursos_extra').all()
+    for (const e of extras) {
+      const c = String(e.curso)
+      if (!vistos.has(c)) {
+        const d = derivarCurso(c)
+        vistos.set(c, { curso: c, grado: d.grado, sede: d.sede, jornada: d.jornada })
+      }
+    }
     const cursos = [...vistos.values()].sort((a, b) => a.curso.localeCompare(b.curso, undefined, { numeric: true }))
     res.json(cursos.map(c => c.curso))
   } catch (error) {
     console.error('Error GET /cursos:', error)
+    res.status(500).json({ error: 'Error interno' })
+  }
+})
+
+// Creación de secciones nuevas dentro de los grados existentes
+// (ej. 1G, 6H). Formato estricto: grado 1-11 + una letra A-Z.
+// Persisten en cursos_extra para aparecer en los dropdowns aunque
+// aún no tengan estudiantes. Duplicado (vigente, extra o con
+// estudiantes ya matriculados) → 409.
+router.post('/cursos', async (req, res) => {
+  try {
+    const codigo = String((req.body && req.body.curso) ?? '').trim()
+    if (!/^([1-9]|1[01])[A-Z]$/.test(codigo)) {
+      return res.status(400).json({ error: 'Formato de curso inválido: usa el grado (1-11) y una letra (ej. 6G)' })
+    }
+    const extras = await prisma._db.prepare('SELECT curso FROM cursos_extra').all()
+    const ocupados = new Set([...CURSOS_VIGENTES, ...extras.map(e => String(e.curso))])
+    if (ocupados.has(codigo)) {
+      return res.status(409).json({ error: 'El curso ' + codigo + ' ya existe' })
+    }
+    const conEstudiantes = await prisma._db.prepare(
+      'SELECT COUNT(*) c FROM estudiantes WHERE curso = ?'
+    ).get(codigo)
+    if (conEstudiantes && conEstudiantes.c > 0) {
+      return res.status(409).json({ error: 'El curso ' + codigo + ' ya existe' })
+    }
+    const id = require('crypto').randomUUID()
+    await prisma._db.prepare('INSERT INTO cursos_extra (id, curso) VALUES (?, ?)').run(id, codigo)
+    res.status(201).json({ id, curso: codigo })
+  } catch (error) {
+    // Carrera de duplicados: si dos peticiones pasan la validación a la vez,
+    // el índice único de la BD la resuelve → 409, no 500
+    if (error && (error.code === 'SQLITE_CONSTRAINT_UNIQUE' || error.code === '23505')) {
+      return res.status(409).json({ error: 'El curso ya existe' })
+    }
+    console.error('Error POST /cursos:', error)
     res.status(500).json({ error: 'Error interno' })
   }
 })

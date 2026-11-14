@@ -257,6 +257,13 @@ CREATE TABLE IF NOT EXISTS boletines_impresiones_log (
     fecha TEXT NOT NULL
 );
 
+-- Secciones de curso creadas desde el panel (además de 1A..11F + 1104)
+CREATE TABLE IF NOT EXISTS cursos_extra (
+    id TEXT PRIMARY KEY,
+    curso TEXT NOT NULL,
+    creadoEn TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- ─── Índices únicos ───
 CREATE UNIQUE INDEX IF NOT EXISTS usuarios_correo_key ON usuarios (correo);
 CREATE UNIQUE INDEX IF NOT EXISTS usuarios_documento_key ON usuarios (documento);
@@ -274,6 +281,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS directores_grupo_docenteId_curso_key ON direct
 -- Un solo director de grupo por curso (defensa en profundidad: la app
 -- ya valida con 409, pero la BD también lo garantiza)
 CREATE UNIQUE INDEX IF NOT EXISTS directores_grupo_curso_unico ON directores_grupo (curso);
+CREATE UNIQUE INDEX IF NOT EXISTS cursos_extra_curso_key ON cursos_extra (curso);
 
 -- ─── Índices normales (rendimiento) ───
 CREATE INDEX IF NOT EXISTS materias_nombre_norm_idx ON materias (nombre_norm);

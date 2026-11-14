@@ -10,8 +10,9 @@ const { ClienteSQLite } = require('../src/db/cliente')
 
 const MIGRACION_1 = '20261021193000_inicial_colmetro'
 const MIGRACION_2 = '20261023200000_boletin_recuperaciones'
+const MIGRACION_3 = '20261113000000_cursos_extra'
 
-// 22 tablas del esquema COLMETRO (la asistencia vive en notas_items:
+// 23 tablas del esquema COLMETRO (la asistencia vive en notas_items:
 // no hay tablas de sesiones) + el registro del runner
 const TABLAS_ESPERADAS = [
   'usuarios', 'estudiantes', 'docentes', 'materias', 'docente_materias',
@@ -19,7 +20,7 @@ const TABLAS_ESPERADAS = [
   'observaciones', 'periodos_config', 'password_resets', 'directores_grupo',
   'columnas', 'intentos_login', 'areas', 'area_materias', 'area_cursos',
   'importaciones_log', 'boletines_publicados', 'config_institucion',
-  'boletines_impresiones_log', 'boletin_recuperaciones',
+  'boletines_impresiones_log', 'boletin_recuperaciones', 'cursos_extra',
   '_prisma_migrations',
 ]
 
@@ -53,10 +54,10 @@ function indices(db) {
   return db.prepare('SELECT name FROM sqlite_master').all().then(r => r.map(x => x.name))
 }
 
-test('una BD vacía queda con las 23 tablas y los índices nuevos', async () => {
+test('una BD vacía queda con las 24 tablas y los índices nuevos', async () => {
   dbNueva = new ClienteSQLite(rutaNueva)
   const esperadas = listarMigraciones().map(m => m.nombre)
-  assert.deepEqual(esperadas, [MIGRACION_1, MIGRACION_2], 'el proyecto tiene la migración inicial y la de recuperaciones del boletín')
+  assert.deepEqual(esperadas, [MIGRACION_1, MIGRACION_2, MIGRACION_3], 'el proyecto tiene la migración inicial, la de recuperaciones del boletín y la de cursos extra')
   const aplicadas = await aplicarMigraciones(dbNueva)
   assert.deepEqual(aplicadas, esperadas)
 
@@ -108,7 +109,7 @@ test('el runner es idempotente: segunda pasada no aplica nada', async () => {
 test('la migración es re-ejecutable: si se pierde el registro, se re-aplica sin tocar datos', async () => {
   await dbNueva.prepare('DELETE FROM _prisma_migrations').run()
   const aplicadas = await aplicarMigraciones(dbNueva)
-  assert.deepEqual(aplicadas, [MIGRACION_1, MIGRACION_2], 'las dos migraciones son 100% idempotentes')
+  assert.deepEqual(aplicadas, [MIGRACION_1, MIGRACION_2, MIGRACION_3], 'las tres migraciones son 100% idempotentes')
   const creadas = await tablas(dbNueva)
   const faltantes = TABLAS_ESPERADAS.filter(t => !creadas.includes(t))
   assert.deepEqual(faltantes, [], 're-aplicar no destruye nada')
@@ -141,7 +142,7 @@ test('el servidor arranca sobre la BD recién migrada y sirve la API', async () 
   }
 })
 
-test('sobre la BD de prueba re-aplica las dos migraciones, sin tocar datos', async () => {
+test('sobre la BD de prueba re-aplica las tres migraciones, sin tocar datos', async () => {
   const ruta = path.join(dir, 'actual.db')
   const origen = new Database(path.join(RAIZ, 'prisma', 'dev.db'), { readonly: true })
   await origen.backup(ruta)
@@ -155,7 +156,7 @@ test('sobre la BD de prueba re-aplica las dos migraciones, sin tocar datos', asy
     // Forzar la re-aplicación total: la migración es idempotente
     await db.prepare('DELETE FROM _prisma_migrations').run()
     const aplicadas = await aplicarMigraciones(db)
-    assert.deepEqual(aplicadas, [MIGRACION_1, MIGRACION_2])
+    assert.deepEqual(aplicadas, [MIGRACION_1, MIGRACION_2, MIGRACION_3])
 
     const creadas = await tablas(db)
     const faltantes = TABLAS_ESPERADAS.filter(t => !creadas.includes(t))
