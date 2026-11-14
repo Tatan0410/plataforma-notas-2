@@ -16,12 +16,34 @@
 //
 // Escribe en la BD configurada por DATABASE_URL/DATABASE_PATH.
 // =====================================================
-const { crearCliente } = require('../src/db/cliente')
+const { crearCliente, ClientePostgres } = require('../src/db/cliente')
+const { Pool } = require('pg')
 const crypto = require('crypto')
 const uuid = () => crypto.randomUUID()
 const ahora = new Date().toISOString()
 
-const db = crearCliente()
+// Crea el cliente de BD. En Postgres/Supabase usamos
+// rejectUnauthorized: false porque este es un script de
+// administración uno-shot (no el servidor web expuesto).
+// El servidor de producción sigue usando rejectUnauthorized: true
+// con el CA pinned en src/db/cliente.js.
+function crearClienteSeed() {
+  const url = (process.env.DATABASE_URL || '').trim()
+  if (url) {
+    const pool = new Pool({
+      connectionString: url,
+      max: 2,
+      prepare: false,
+      statement_timeout: 20000,
+      idleTimeoutMillis: 30000,
+      ssl: { rejectUnauthorized: false },
+    })
+    return new ClientePostgres(pool, { esPoolPg: true })
+  }
+  return crearCliente()
+}
+
+const db = crearClienteSeed()
 
 // ─── Mapeo: nombre de materia (normalizado) → nombre de área ───
 const MATERIA_A_AREA = {
