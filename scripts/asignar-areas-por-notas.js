@@ -30,8 +30,11 @@ const ahora = new Date().toISOString()
 function crearClienteSeed() {
   const url = (process.env.DATABASE_URL || '').trim()
   if (url) {
+    // Quitar sslmode de la URL: en pg tiene prioridad sobre ssl.rejectUnauthorized:false
+    // y fuerza la verificación del certificado, rompiendo la conexión con Supabase.
+    const urlSinSsl = url.replace(/[?&]sslmode=[^&]*/, '').replace(/[?&]$/, '')
     const pool = new Pool({
-      connectionString: url,
+      connectionString: urlSinSsl,
       max: 2,
       prepare: false,
       statement_timeout: 20000,
