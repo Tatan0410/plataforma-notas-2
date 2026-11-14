@@ -54,6 +54,8 @@ function convertirMarcadores(sql) {
 const CLAVES_CAMEL = {
   usuarioid: 'usuarioId',
   materiaid: 'materiaId',
+  materiid: 'materiaId',
+  materianombre: 'materiaNombre',
   docenteid: 'docenteId',
   estudianteid: 'estudianteId',
   calificacionid: 'calificacionId',
@@ -61,6 +63,7 @@ const CLAVES_CAMEL = {
   actualizadoen: 'actualizadoEn',
   rutapdf: 'rutaPdf',
   bloqueadohasta: 'bloqueadoHasta',
+  areaid: 'areaId',
 }
 
 function normalizarFila(fila) {
@@ -71,6 +74,13 @@ function normalizarFila(fila) {
     const alternativa = CLAVES_CAMEL[clave.toLowerCase()]
     if (alternativa && alternativa !== clave) {
       salida[alternativa] = fila[clave]
+      cambiada = true
+    } else if (clave.includes('_')) {
+      // Postgres devuelve columnas sin comillas en snake_case (ej. materianombre,
+      // areaid). Convertir automáticamente a camelCase para que el resto del
+      // código (escrito para SQLite) las encuentre sin cambios.
+      const camel = clave.replace(/_([a-z])/g, (_, letra) => letra.toUpperCase())
+      salida[camel] = fila[clave]
       cambiada = true
     } else {
       salida[clave] = fila[clave]
