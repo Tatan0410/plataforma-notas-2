@@ -1,0 +1,169 @@
+// =====================================================
+// scripts/asignar-areas-por-notas.js
+//
+// Asigna ÁREAS + MATERIAS a cada curso basándose en las
+// CALIFICACIONES YA REGISTRADAS. Solo crea las áreas y
+// materias que efectivamente tienen notas en ese curso.
+//
+// ¿Por qué?: así el boletín muestra las áreas que realmente
+// tienen información, tanto desde la vista del estudiante
+// como desde el admin (panel de Cursos).
+//
+// IDEMPOTENTE: no duplica si se ejecuta dos veces.
+//
+// Uso: node scripts/asignar-areas-por-notas.js
+// Escribe en prisma/dev.db.
+// =====================================================
+const Database = require('better-sqlite3')
+const db = new Database('prisma/dev.db')
+const crypto = require('crypto')
+const uuid = () => crypto.randomUUID()
+const ahora = new Date().toISOString()
+
+// ─── Mapeo: nombre de materia (normalizado) → nombre de área ───
+const MATERIA_A_AREA = {
+  'matematicas': 'MATEMÁTICAS',
+  'ciencias naturales': 'CIENCIAS NATURALES',
+  'ciencias sociales': 'CIENCIAS SOCIALES',
+  'lengua castellana': 'HUMANIDADES',
+  'ingles': 'HUMANIDADES',
+  'educacion fisica': 'EDUCACIÓN FÍSICA Y ARTÍSTICA',
+  'educacion artistica': 'EDUCACIÓN FÍSICA Y ARTÍSTICA',
+  'tecnologia e informatica': 'TECNOLOGÍA E INFORMÁTICA',
+  'etica y valores': 'ÉTICA Y VALORES',
+  'religion': 'ÉTICA Y RELIGIÓN',
+}
+
+// Normaliza nombre de materia igual que el sistema
+function normalizarNombre(txt) {
+  return String(txt)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+// ─── Cargar áreas existentes ───
+let areasExistentes = new Map()
+function cargarAreas() {
+  areasExistentes = new Map()
+  for (const a of db.prepare('SELECT id, nombre FROM areas').all()) {
+    areasExistentes.set(a.nombre, a.id)
+  }
+}
+cargarAreas()
+
+// ─── Cargar materias existentes ───
+let materiasExistentes = new Map()
+function cargarMaterias() {
+  materiasExistentes = new Map()
+  for (const m of db.prepare('SELECT id, nombre FROM materias').all()) {
+    materiasExistentes.set(normalizarNombre(m.nombre), { id: m.id, nombre: m.nombre })
+  }
+}
+cargarMaterias()
+
+// ─── Cargar asignaciones existentes para no duplicar ───
+const areaCursosExistentes = new Set()
+for (const r of db.prepare("SELECT areaid || '|' || curso AS clave FROM area_cursos").all()) {
+  areaCursosExistentes.add(r.clave)
+}
+const areaMateriasExistentes = new Set()
+for (const r of db.prepare("SELECT areaid || '|' || materiaid AS clave FROM area_materias").all()) {
+  areaMateriasExistentes.add(r.clave)
+}
+
+const insertArea = db.prepare('INSERT INTO areas (id, nombre, creadoen) VALUES (?, ?, ?)')
+const insertAreaCurso = db.prepare('INSERT INTO area_cursos (id, areaid, curso) VALUES (?, ?, ?)')
+const insertAreaMateria = db.prepare('INSERT INTO area_materias (id, areaid, materiaid, porcentaje) VALUES (?, ?, ?, ?)')
+const insertMateria = db.prepare('INSERT INTO materias (id, nombre, nombre_norm, grado) VALUES (?, ?, ?, ?)')
+
+// ─── Obtener cursos con estudiantes activos ───
+const cursos = db.prepare(`
+  SELECT DISTINCT e.curso, e.grado
+  FROM estudiantes e JOIN usuarios u ON u.id = e.usuarioId
+  WHERE u.activo = 1
+  ORDER BY e.curso
+`).all()
+
+console.log(`Cursos con estudiantes activos: ${cursos.length}`)
+
+let cursosProcesados = 0
+let areasCreadas = 0
+let materiasCreadas = 0
+let areaCursosCreados = 0
+let areaMateriasCreadas = 0
+
+const tx = db.transaction(() => {
+  for (const curso of cursos) {
+    cursosProcesados++
+
+    // Qué materias tienen calificaciones en este curso (cualquier año/período)
+    const materiasConNotas = db.prepare(`
+      SELECT DISTINCT m.id AS materiaId, m.nombre AS materiaNombre
+      FROM calificaciones c
+      JOIN estudiantes e ON e.id = c.estudianteId
+      JOIN materias m ON m.id = c.materiaId
+      WHERE e.curso = ?
+    `).all(curso.curso)
+
+    if (materiasConNotas.length === 0) {
+      console.log(`  ${curso.curso}: sin notas, se salta`)
+      continue
+    }
+
+    // Agrupar materias por área
+    const areasDelCurso = new Map() // nombreArea → Set de materiaIds
+    for (const m of materiasConNotas) {
+      const claveMateria = normalizarNombre(m.materiaNombre)
+      const nombreArea = MATERIA_A_AREA[claveMateria]
+      if (!nombreArea) {
+        console.log(`  ${curso.curso}: materia "${m.materiaNombre}" no tiene área asignada, se salta`)
+        continue
+      }
+      if (!areasDelCurso.has(nombreArea)) areasDelCurso.set(nombreArea, new Set())
+      areasDelCurso.get(nombreArea).add(m.materiaId)
+    }
+
+    for (const [nombreArea, materiaIds] of areasDelCurso) {
+      // Crear área si no existe
+      let areaId = areasExistentes.get(nombreArea)
+      if (!areaId) {
+        areaId = uuid()
+        insertArea.run(areaId, nombreArea, ahora)
+        areasExistentes.set(nombreArea, areaId)
+        areasCreadas++
+      }
+
+      // Asignar área al curso
+      const claveAC = areaId + '|' + curso.curso
+      if (!areaCursosExistentes.has(claveAC)) {
+        insertAreaCurso.run(uuid(), areaId, curso.curso)
+        areaCursosExistentes.add(claveAC)
+        areaCursosCreados++
+      }
+
+      // Asignar materias al área
+      for (const materiaId of materiaIds) {
+        const claveAM = areaId + '|' + materiaId
+        if (!areaMateriasExistentes.has(claveAM)) {
+          insertAreaMateria.run(uuid(), areaId, materiaId, 3)
+          areaMateriasExistentes.add(claveAM)
+          areaMateriasCreadas++
+        }
+      }
+    }
+  }
+})
+
+tx()
+
+db.close()
+
+console.log(`\n✓ Cursos procesados: ${cursosProcesados}`)
+console.log(`✓ Áreas creadas: ${areasCreadas}`)
+console.log(`✓ Materias creadas: ${materiasCreadas}`)
+console.log(`✓ Área↔Curso creados: ${areaCursosCreados}`)
+console.log(`✓ Área↔Materia creados: ${areaMateriasCreadas}`)
+console.log('\nListo.')
