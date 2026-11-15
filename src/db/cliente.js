@@ -75,13 +75,6 @@ function normalizarFila(fila) {
     if (alternativa && alternativa !== clave) {
       salida[alternativa] = fila[clave]
       cambiada = true
-    } else if (clave.includes('_')) {
-      // Postgres devuelve columnas sin comillas en snake_case (ej. materianombre,
-      // areaid). Convertir automáticamente a camelCase para que el resto del
-      // código (escrito para SQLite) las encuentre sin cambios.
-      const camel = clave.replace(/_([a-z])/g, (_, letra) => letra.toUpperCase())
-      salida[camel] = fila[clave]
-      cambiada = true
     } else {
       salida[clave] = fila[clave]
     }

@@ -59,13 +59,14 @@ test('no quedan prompt() ni confirm() nativos', () => {
 test('están los elementos clave del panel', () => {
   const ids = [
     'modal-prompt', 'prompt-input', 'prompt-titulo',
-    'btn-mi-cuenta', 'admin-asignaciones-section', 'admin-sel-curso-asign',
+    'btn-mi-cuenta-datos', 'btn-mi-cuenta-contrasena', 'admin-asignaciones-section', 'admin-sel-curso-asign',
     'recuperar-link',
   ]
   for (const id of ids) {
     assert.ok(HTML.includes(`id="${id}"`), `falta el elemento #${id}`)
   }
-  assert.match(HTML, /onclick="guardarMiCuenta\(\)"/, 'el modal Mi cuenta debe llamar a guardarMiCuenta')
+  assert.match(HTML, /onclick="miCuentaGuardarDatos\(\)"/, 'el modal Mi cuenta debe llamar a miCuentaGuardarDatos')
+  assert.match(HTML, /onclick="miCuentaGuardarContrasena\(\)"/, 'el modal Mi cuenta debe llamar a miCuentaGuardarContrasena')
   assert.ok(!HTML.includes('guardarMiPerfil'), 'no debe quedar la función inexistente guardarMiPerfil')
 })
 

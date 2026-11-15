@@ -135,9 +135,9 @@ test('flujo del código: pedir código (admin con correo), mi-datos cambia docum
   assert.equal(r.status, 200)
   assert.match(r.data.mensaje, /Código enviado/)
 
-  // El docente y el estudiante no pueden pedir código
+  // El docente puede pedir código (cambio de flujo: docentes y admins pueden)
   const rDoc = await api.post('/api/auth/codigo', { token: tokenDocente })
-  assert.equal(rDoc.status, 403)
+  assert.equal(rDoc.status, 200, 'el docente puede pedir código')
 
   // mi-datos sin código → 400
   const sinCodigo = await api.put('/api/auth/admin/mi-datos', {
