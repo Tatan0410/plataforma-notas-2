@@ -81,6 +81,16 @@ async function registrarIntentoFallido(documento) {
   }
 }
 
+// Resetea los intentos fallidos de un usuario (tras validar contraseña correcta)
+async function resetearIntentosFallidos(documento, id) {
+  await prisma._db.prepare('DELETE FROM intentos_login WHERE documento = ?').run(documento)
+}
+
+// Devuelve la clave de rate limit: prioriza el documento si existe, si no el id
+function claveRateLimit(documento, id) {
+  return documento || String(id)
+}
+
 // Versión canónica del texto legal (Términos y Condiciones + Política de
 // Tratamiento de Datos). El SERVIDOR es quien la define y registra: si el
 // texto legal cambia mañana, se sube la versión y todos deben re-aceptar.
@@ -417,7 +427,44 @@ router.post('/recuperar/verificar', async (req, res) => {
   }
 })
 
-// ─── MI PERFIL (self-service: cambiar contraseña o correo) ───
+// ─── MI PERFIL (self-service) ───
+// GET: solo lectura de mis datos (nombre, documento, correo, cargo).
+// PUT: cambiar documento y/o correo, requiriendo contraseña actual.
+//      NO permite cambiar contraseña (eso va en POST /cambiar-contrasena).
+router.get('/mi-perfil', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization
+    if (!authHeader) return res.status(401).json({ error: 'No hay token' })
+    const token = authHeader.split(' ')[1]
+    const datos = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'colmetro-sistema', audience: 'colmetro-web' })
+
+    const usuario = await prisma.usuario.findUnique({ where: { id: datos.id } })
+    if (!usuario) return res.status(404).json({ error: 'Usuario no encontrado' })
+
+    let cargoLabel = datos.rol
+    if (datos.rol === 'ADMIN') {
+      cargoLabel = usuario.cargo === 'SECRETARIO' ? 'Secretaria Académica' : 'Administrador'
+    } else if (datos.rol === 'DOCENTE') {
+      cargoLabel = 'Docente'
+    } else if (datos.rol === 'ESTUDIANTE') {
+      cargoLabel = 'Estudiante'
+    }
+
+    res.json({
+      id: usuario.id,
+      nombre: usuario.nombre,
+      documento: usuario.documento,
+      correo: usuario.correo || null,
+      rol: datos.rol,
+      cargo: cargoLabel,
+      activo: Boolean(usuario.activo),
+    })
+  } catch (error) {
+    if (error.name === 'TokenExpiredError') return res.status(401).json({ error: 'Sesión expirada, inicia sesión de nuevo' })
+    console.error('Error GET /mi-perfil:', error)
+    res.status(500).json({ error: 'Error interno' })
+  }
+})
 
 router.put('/mi-perfil', async (req, res) => {
   try {
@@ -426,7 +473,7 @@ router.put('/mi-perfil', async (req, res) => {
     const token = authHeader.split(' ')[1]
     const datos = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'colmetro-sistema', audience: 'colmetro-web' })
 
-    const { passwordActual, nuevaPassword, nuevoCorreo } = req.body
+    const { passwordActual, nuevoDocumento, nuevoCorreo } = req.body
     if (!passwordActual) {
       return res.status(400).json({ error: 'La contraseña actual es requerida' })
     }
@@ -434,28 +481,37 @@ router.put('/mi-perfil', async (req, res) => {
     const usuario = await prisma.usuario.findUnique({ where: { id: datos.id } })
     if (!usuario) return res.status(404).json({ error: 'Usuario no encontrado' })
 
+    // ─── Validar contraseña actual (con rate limit de 3 fallos) ───
     const passwordCorrecta = await bcrypt.compare(passwordActual, usuario.password)
     if (!passwordCorrecta) {
+      await registrarIntentoFallido(claveRateLimit(usuario.documento, usuario.id))
       return res.status(401).json({ error: 'La contraseña actual es incorrecta' })
     }
+    // Éxito: resetear intentos fallidos de este usuario
+    await resetearIntentosFallidos(usuario.documento, usuario.id)
 
     const updates = []
     const params = []
-    if (nuevaPassword) {
-      if (String(nuevaPassword).length < 6) {
-        return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 6 caracteres' })
+    if (nuevoDocumento) {
+      if (!/^\d+$/.test(String(nuevoDocumento))) {
+        return res.status(400).json({ error: 'El documento debe ser numérico' })
       }
-      updates.push('password = ?')
-      params.push(bcrypt.hashSync(String(nuevaPassword), 10))
+      const existente = await prisma._db.prepare('SELECT id FROM usuarios WHERE documento = ? AND id != ?').get(String(nuevoDocumento), usuario.id)
+      if (existente) return res.status(409).json({ error: 'Ese documento ya está en uso por otro usuario' })
+      updates.push('documento = ?')
+      params.push(String(nuevoDocumento))
     }
     if (nuevoCorreo) {
-      const existente = await prisma._db.prepare('SELECT id FROM usuarios WHERE correo = ? AND id != ?').get(nuevoCorreo, usuario.id)
-      if (existente) return res.status(409).json({ error: 'Ese correo ya está en uso' })
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(nuevoCorreo).trim())) {
+        return res.status(400).json({ error: 'Correo electrónico inválido' })
+      }
+      const existente = await prisma._db.prepare('SELECT id FROM usuarios WHERE correo = ? AND id != ?').get(String(nuevoCorreo).trim(), usuario.id)
+      if (existente) return res.status(409).json({ error: 'Ese correo ya está en uso por otro usuario' })
       updates.push('correo = ?')
       params.push(String(nuevoCorreo).trim())
     }
     if (updates.length === 0) {
-      return res.status(400).json({ error: 'Nada que actualizar (envía nuevaPassword o nuevoCorreo)' })
+      return res.status(400).json({ error: 'Nada que actualizar (envía nuevoDocumento o nuevoCorreo)' })
     }
 
     params.push(usuario.id)
@@ -482,7 +538,7 @@ router.post('/codigo', async (req, res) => {
     if (!authHeader) return res.status(401).json({ error: 'No hay token' })
     const token = authHeader.split(' ')[1]
     const datos = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'colmetro-sistema', audience: 'colmetro-web' })
-    if (datos.rol !== 'ADMIN') return res.status(403).json({ error: 'Solo para administradores' })
+    if (datos.rol !== 'ADMIN' && datos.rol !== 'DOCENTE') return res.status(403).json({ error: 'Solo para administradores y docentes' })
 
     const usuario = await prisma.usuario.findUnique({ where: { id: datos.id } })
     if (!usuario || !usuario.activo) return res.status(401).json({ error: 'Sesión inválida' })
@@ -524,10 +580,10 @@ router.put('/admin/mi-datos', async (req, res) => {
     const usuario = await prisma.usuario.findUnique({ where: { id: datos.id } })
     if (!usuario || !usuario.activo) return res.status(401).json({ error: 'Sesión inválida' })
 
-    const { codigo, nuevoDocumento, nuevaPassword, nuevoCorreo } = req.body
+    const { codigo, nuevoDocumento, nuevoCorreo } = req.body
     if (!codigo) return res.status(400).json({ error: 'El código de verificación es requerido' })
-    if (!nuevoDocumento && !nuevaPassword && !nuevoCorreo) {
-      return res.status(400).json({ error: 'Envía nuevoDocumento, nuevaPassword o nuevoCorreo' })
+    if (!nuevoDocumento && !nuevoCorreo) {
+      return res.status(400).json({ error: 'Envía nuevoDocumento o nuevoCorreo' })
     }
 
     // ─── Validar el código (expira 15 min, máx 5 intentos fallidos) ───
@@ -542,8 +598,7 @@ router.put('/admin/mi-datos', async (req, res) => {
       return res.status(429).json({ error: 'Demasiados intentos fallidos. Pide un nuevo código.' })
     }
 
-    // Comparación del hash en tiempo constante (mismo criterio que
-    // /recuperar/verificar: traer vigentes y comparar con timingSafeEqual)
+    // Comparación del hash en tiempo constante
     const candidatos = await prisma._db.prepare(
       "SELECT * FROM password_resets WHERE usuarioId = ? AND usado = 0 AND codigo NOT LIKE 'INVALID-%' ORDER BY creadoEn DESC"
     ).all(usuario.id)
@@ -555,7 +610,7 @@ router.put('/admin/mi-datos', async (req, res) => {
       return res.status(400).json({ error: 'Código inválido o expirado. Te quedan ' + (MAX_INTENTOS_CODIGO - (intentosRecientes.c + 1)) + ' intentos.' })
     }
 
-    // ─── Aplicar los cambios ───
+    // ─── Aplicar los cambios (solo documento y correo; la contraseña va en POST /cambiar-contrasena) ───
     const updates = []
     const params = []
     if (nuevoDocumento) {
@@ -567,13 +622,6 @@ router.put('/admin/mi-datos', async (req, res) => {
       updates.push('documento = ?')
       params.push(String(nuevoDocumento))
     }
-    if (nuevaPassword) {
-      if (String(nuevaPassword).length < 6) {
-        return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 6 caracteres' })
-      }
-      updates.push('password = ?')
-      params.push(bcrypt.hashSync(String(nuevaPassword), 10))
-    }
     if (nuevoCorreo) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(nuevoCorreo).trim())) {
         return res.status(400).json({ error: 'Correo electrónico inválido' })
@@ -584,8 +632,7 @@ router.put('/admin/mi-datos', async (req, res) => {
       params.push(String(nuevoCorreo).trim())
     }
 
-    // Consumo atómico del código + cambio en UNA transacción (misma
-    // garantía que /recuperar/verificar: o todo, o nada)
+    // Consumo atómico del código + cambio en UNA transacción
     params.push(usuario.id)
     const consumido = await prisma._db.transaction(async () => {
       const upd = await prisma._db.prepare(
@@ -608,6 +655,86 @@ router.put('/admin/mi-datos', async (req, res) => {
   } catch (error) {
     if (error.name === 'TokenExpiredError') return res.status(401).json({ error: 'Sesión expirada, inicia sesión de nuevo' })
     console.error('Error PUT /admin/mi-datos:', error)
+    res.status(500).json({ error: 'Error interno' })
+  }
+})
+
+// ─── CAMBIAR CONTRASEÑA (flujo separado, solo docente y admin) ───
+// Requiere: código de verificación (enviado al correo registrado) +
+// contraseña actual + contraseña nueva. No se puede cambiar desde "Cambiar datos".
+router.post('/cambiar-contrasena', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization
+    if (!authHeader) return res.status(401).json({ error: 'No hay token' })
+    const token = authHeader.split(' ')[1]
+    const datos = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'colmetro-sistema', audience: 'colmetro-web' })
+    if (datos.rol !== 'ADMIN' && datos.rol !== 'DOCENTE') {
+      return res.status(403).json({ error: 'Solo docentes y administradores pueden cambiar la contraseña' })
+    }
+
+    const { codigo, passwordActual, nuevaPassword } = req.body
+    if (!codigo) return res.status(400).json({ error: 'El código de verificación es requerido' })
+    if (!passwordActual) return res.status(400).json({ error: 'La contraseña actual es requerida' })
+    if (!nuevaPassword) return res.status(400).json({ error: 'La contraseña nueva es requerida' })
+    if (String(nuevaPassword).length < 6) {
+      return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 6 caracteres' })
+    }
+
+    const usuario = await prisma.usuario.findUnique({ where: { id: datos.id } })
+    if (!usuario || !usuario.activo) return res.status(401).json({ error: 'Sesión inválida' })
+    if (!usuario.correo) {
+      return res.status(400).json({ error: 'Agrega primero tu correo de recuperación (con tu contraseña actual)' })
+    }
+
+    // ─── Rate limit: 3 intentos fallidos de cambio de contraseña ───
+    const MAX_INTENTOS_CAMBIO_PASS = 3
+    const hace15Min = new Date(Date.now() - 900000).toISOString()
+    const intentosRecientes = await prisma._db.prepare(`
+      SELECT COUNT(*) AS c FROM password_resets
+      WHERE usuarioId = ? AND codigo LIKE 'INVALID-CAMBIO_PASS-%' AND creadoEn > ?
+    `).get(usuario.id, hace15Min)
+    if (intentosRecientes.c >= MAX_INTENTOS_CAMBIO_PASS) {
+      return res.status(429).json({ error: 'Demasiados intentos fallidos. Espera 15 minutos y vuelve a intentar.' })
+    }
+
+    // ─── Validar contraseña actual ───
+    const passwordCorrecta = await bcrypt.compare(passwordActual, usuario.password)
+    if (!passwordCorrecta) {
+      await prisma._db.prepare('INSERT INTO password_resets (id, usuarioId, codigo, expira, creadoEn) VALUES (?, ?, ?, ?, ?)').run(
+        require('crypto').randomUUID(), usuario.id, 'INVALID-CAMBIO_PASS-' + require('crypto').randomUUID(), new Date(Date.now() + 15 * 60 * 1000).toISOString(), new Date().toISOString()
+      )
+      return res.status(401).json({ error: 'La contraseña actual es incorrecta' })
+    }
+
+    // ─── Validar código de verificación ───
+    const candidatos = await prisma._db.prepare(
+      "SELECT * FROM password_resets WHERE usuarioId = ? AND usado = 0 AND codigo NOT LIKE 'INVALID-%' ORDER BY creadoEn DESC"
+    ).all(usuario.id)
+    const reset = candidatos.find(f => codigoCoincide(f.codigo, String(codigo)) && new Date(f.expira) >= new Date())
+    if (!reset) {
+      await prisma._db.prepare('INSERT INTO password_resets (id, usuarioId, codigo, expira, creadoEn) VALUES (?, ?, ?, ?, ?)').run(
+        require('crypto').randomUUID(), usuario.id, 'INVALID-CAMBIO_PASS-' + require('crypto').randomUUID(), new Date(Date.now() + 15 * 60 * 1000).toISOString(), new Date().toISOString()
+      )
+      return res.status(400).json({ error: 'Código inválido o expirado' })
+    }
+
+    // ─── Consumo atómico del código + cambio de contraseña ───
+    const consumido = await prisma._db.transaction(async () => {
+      const upd = await prisma._db.prepare(
+        'UPDATE password_resets SET usado = 1 WHERE id = ? AND usado = 0 AND expira > ?'
+      ).run(reset.id, new Date().toISOString())
+      if (upd.changes !== 1) return false
+      await prisma._db.prepare('UPDATE usuarios SET password = ? WHERE id = ?').run(bcrypt.hashSync(String(nuevaPassword), 10), usuario.id)
+      return true
+    })()
+    if (!consumido) {
+      return res.status(400).json({ error: 'Código inválido o expirado' })
+    }
+
+    res.json({ mensaje: 'Contraseña cambiada exitosamente' })
+  } catch (error) {
+    if (error.name === 'TokenExpiredError') return res.status(401).json({ error: 'Sesión expirada, inicia sesión de nuevo' })
+    console.error('Error POST /cambiar-contrasena:', error)
     res.status(500).json({ error: 'Error interno' })
   }
 })

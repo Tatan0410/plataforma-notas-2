@@ -1310,7 +1310,7 @@ body::before {
 
     <!-- Curso: secciones nuevas dentro de grados existentes -->
     <div style="background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px;margin-bottom:12px;">
-      <div style="font-size:13px;font-weight:600;color:var(--ink-900);margin-bottom:4px;">Curso (sección nueva)</div>
+      <div style="font-size:13px;font-weight:600;color:var(--ink-900);margin-bottom:4px;">Curso </div>
       <div style="font-size:11.5px;color:var(--ink-500);margin-bottom:10px;">Crea un salón adicional dentro de un grado existente (ej. 6G). Los cursos 1A a 11F ya existen por defecto.</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
         <div><label class="lbl" for="crear-input-curso">Grado y letra</label><input class="inp" id="crear-input-curso" placeholder="Ej: 6G" maxlength="3" style="width:90px;text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
@@ -1856,56 +1856,96 @@ body::before {
 </div>
 
 <!-- Modal Mi Cuenta (docente) -->
+<!-- ─── MI CUENTA: 3 pantallas separadas (estilo Google) ───
+     Pantalla A: Ver mis datos (solo lectura)
+     Pantalla B: Cambiar datos (contraseña actual + documento/correo)
+     Pantalla C: Cambiar contraseña (código + contraseña actual + nueva) ─── -->
 <div id="modal-mi-cuenta" style="display:none;position:fixed;inset:0;z-index:100;background:rgba(0,0,0,0.4);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);align-items:center;justify-content:center;" onclick="if(event.target===this)cerrarModalMiCuenta()">
-  <div style="background:var(--paper);border-radius:var(--r-lg);padding:24px;max-width:420px;width:92%;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
-    <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:18px;">
+  <div style="background:var(--paper);border-radius:var(--r-lg);padding:24px;max-width:460px;width:94%;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
+
+    <!-- Cabecera compartida -->
+    <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:20px;">
       <div>
-        <div style="font-size:15px;font-weight:700;color:var(--ink-900);"><span class="icon" data-icon="engranaje"></span> Mi cuenta</div>
-        <div class="sub-label" id="mi-cuenta-sub">Cambia tu contraseña o correo. Se requiere la contraseña actual.</div>
+        <div style="font-size:16px;font-weight:700;color:var(--ink-900);font-family:var(--font-d);"><span class="icon" data-icon="engranaje"></span> Mi cuenta</div>
+        <div class="sub-label" id="mi-cuenta-sub"></div>
       </div>
       <button onclick="cerrarModalMiCuenta()" style="border:none;background:none;font-size:20px;cursor:pointer;color:var(--ink-400);line-height:1;padding:0;"><span class="icon" data-icon="x"></span></button>
     </div>
 
-    <!-- Flujo DOCENTE: contraseña actual -->
-    <div id="mi-cuenta-doc-flow">
-      <div class="inp-g"><label class="lbl">Contraseña actual *</label><div class="inp-con-ojo"><input class="inp" id="mi-cuenta-password-actual" type="password" placeholder="Tu contraseña actual" style="width:100%;"><button type="button" class="btn-ojo" onclick="alternarVisibilidadPassword(this, 'mi-cuenta-password-actual')" tabindex="-1" aria-label="Mostrar u ocultar contraseña"><span class="icon" data-icon="ojo"></span></button></div></div>
-      <hr style="margin:16px 0;border:none;border-top:1px solid var(--line);">
-      <div style="font-size:10px;color:var(--ink-400);margin-bottom:10px;">Si dejas ambos vacíos, no hace nada.</div>
-    </div>
-
-    <!-- Flujo ADMIN: código de verificación -->
-    <div id="mi-cuenta-admin-flow" style="display:none;">
-      <div style="display:flex;gap:8px;align-items:end;margin-bottom:12px;">
-        <div class="inp-g" style="flex:1;"><label class="lbl">Código de verificación *</label><input class="inp" id="mi-cuenta-codigo" type="text" inputmode="numeric" maxlength="6" placeholder="6 dígitos" style="width:100%;"></div>
-        <div><button class="btn-sm" id="btn-pedir-codigo" onclick="pedirCodigoVerificacion()" style="font-weight:600;white-space:nowrap;"><span class="icon" data-icon="correo"></span> Pedir código</button></div>
+    <!-- ─── PANTALLA A: VER MIS DATOS (solo lectura) ─── -->
+    <div id="mi-cuenta-pantalla-ver" style="display:block;">
+      <div class="inp-g" style="background:var(--cream-50);border:1px solid var(--line);border-radius:var(--r-md);padding:14px;margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <div class="lbl" style="font-size:12px;">Nombre completo</div>
+          <span class="lbl" style="font-size:11px;color:var(--ink-400);">solo lectura</span>
+        </div>
+        <div id="mi-cuenta-dato-nombre" style="font-size:15px;font-weight:600;color:var(--ink-900);">—</div>
       </div>
-      <div style="font-size:11px;color:var(--ink-400);margin-bottom:12px;">El código llega a tu correo de recuperación y expira en 15 minutos. Para el PRIMER correo usa el botón de abajo.</div>
-      <button class="btn-sm" onclick="mostrarSeccionCorreoPrimeraVez()" style="font-size:11px;">Aún no tengo correo de recuperación</button>
-      <hr style="margin:16px 0;border:none;border-top:1px solid var(--line);">
+      <div class="inp-g" style="background:var(--cream-50);border:1px solid var(--line);border-radius:var(--r-md);padding:14px;margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <div class="lbl" style="font-size:12px;">Documento</div>
+          <span class="lbl" style="font-size:11px;color:var(--ink-400);">solo lectura</span>
+        </div>
+        <div id="mi-cuenta-dato-documento" style="font-size:15px;font-weight:600;color:var(--ink-900);">—</div>
+      </div>
+      <div class="inp-g" style="background:var(--cream-50);border:1px solid var(--line);border-radius:var(--r-md);padding:14px;margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <div class="lbl" style="font-size:12px;">Correo electrónico</div>
+          <span class="lbl" style="font-size:11px;color:var(--ink-400);">solo lectura</span>
+        </div>
+        <div id="mi-cuenta-dato-correo" style="font-size:15px;font-weight:600;color:var(--ink-900);">—</div>
+      </div>
+      <div class="inp-g" style="background:var(--cream-50);border:1px solid var(--line);border-radius:var(--r-md);padding:14px;margin-bottom:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <div class="lbl" style="font-size:12px;">Cargo</div>
+          <span class="lbl" style="font-size:11px;color:var(--ink-400);">solo lectura</span>
+        </div>
+        <div id="mi-cuenta-dato-cargo" style="font-size:15px;font-weight:600;color:var(--ink-900);">—</div>
+      </div>
+
+      <div style="font-size:11px;color:var(--ink-400);margin-bottom:16px;">Para modificar tus datos usa los botones de abajo.</div>
+
+      <div style="display:flex;gap:8px;justify-content:end;">
+        <button class="btn-sm" onclick="miCuentaIrCambiarDatos()" style="font-weight:600;"><span class="icon" data-icon="mas"></span> Cambiar mis datos</button>
+        <button class="btn-sm primary" onclick="miCuentaIrCambiarContrasena()" style="font-weight:600;"><span class="icon" data-icon="llave"></span> Cambiar contraseña</button>
+      </div>
     </div>
 
-    <!-- Primer correo (admin sin correo): con contraseña actual -->
-    <div id="mi-cuenta-correo-primero" style="display:none;">
-      <div style="font-size:12px;color:var(--ink-500);margin-bottom:10px;">Agrega tu correo de recuperación. Se requiere la contraseña actual. Después podrás cambiar lo demás con código.</div>
-      <div class="inp-g"><label class="lbl">Correo de recuperación *</label><input class="inp" id="mi-cuenta-correo-primero-input" type="email" placeholder="tucorreo@ejemplo.com" style="width:100%;"></div>
-      <div class="inp-g"><label class="lbl">Contraseña actual *</label><div class="inp-con-ojo"><input class="inp" id="mi-cuenta-primero-password" type="password" placeholder="Tu contraseña actual" style="width:100%;"><button type="button" class="btn-ojo" onclick="alternarVisibilidadPassword(this, 'mi-cuenta-primero-password')" tabindex="-1" aria-label="Mostrar u ocultar contraseña"><span class="icon" data-icon="ojo"></span></button></div></div>
-      <div style="margin-bottom:12px;"><button class="btn-sm primary" onclick="guardarCorreoPrimeraVez()" style="font-weight:600;"><span class="icon" data-icon="correo"></span> Agregar correo</button></div>
+    <!-- ─── PANTALLA B: CAMBIAR DATOS ─── -->
+    <div id="mi-cuenta-pantalla-datos" style="display:none;">
+      <div class="inp-g"><label class="lbl">Contraseña actual *</label><div class="inp-con-ojo"><input class="inp" id="mi-cuenta-password-actual" type="password" placeholder="Tu contraseña actual" style="width:100%;"><button type="button" class="btn-ojo" onclick="alternarVisibilidadPassword(this, 'mi-cuenta-password-actual')" tabindex="-1" aria-label="Mostrar u ocultar contraseña"><span class="icon" data-icon="ojo"></span></button></div></div>
+      <div class="inp-g"><label class="lbl">Nuevo número de documento</label><input class="inp" id="mi-cuenta-documento" type="text" inputmode="numeric" placeholder="dejar vacío si no lo cambias" style="width:100%;"></div>
+      <div class="inp-g"><label class="lbl">Nuevo correo electrónico</label><input class="inp" id="mi-cuenta-correo" type="email" placeholder="dejar vacío si no lo cambias" style="width:100%;"></div>
+      <div style="font-size:10px;color:var(--ink-400);margin-top:-6px;margin-bottom:14px;">Deja vacío lo que no quieras cambiar.</div>
+
+      <div class="error-msg" id="mi-cuenta-datos-error"></div>
+
+      <div style="display:flex;gap:8px;justify-content:end;margin-top:10px;">
+        <button class="btn-sm" onclick="miCuentaIrVerDatos()">← Volver</button>
+        <button class="btn-sm primary" id="btn-mi-cuenta-datos" onclick="miCuentaGuardarDatos()" style="font-weight:600;"><span class="icon" data-icon="guardar"></span> Guardar cambios</button>
+      </div>
     </div>
 
-    <div class="inp-g" id="mi-cuenta-doc-input-g"><label class="lbl">Nuevo número de documento</label><input class="inp" id="mi-cuenta-documento" type="text" inputmode="numeric" placeholder="dejar vacío si no lo cambias" style="width:100%;"></div>
+    <!-- ─── PANTALLA C: CAMBIAR CONTRASEÑA ─── -->
+    <div id="mi-cuenta-pantalla-contrasena" style="display:none;">
+      <div style="font-size:12px;color:var(--ink-500);margin-bottom:12px;">El código se envía a tu correo de recuperación y expira en 15 minutos.</div>
+      <div class="inp-g" style="display:flex;gap:8px;align-items:end;">
+        <div class="inp-g" style="flex:1;"><label class="lbl">Código de verificación *</label><input class="inp" id="mi-cuenta-codigo-pass" type="text" inputmode="numeric" maxlength="6" placeholder="6 dígitos" style="width:100%;"></div>
+        <div><button class="btn-sm" id="btn-pedir-codigo-pass" onclick="miCuentaPedirCodigo()" style="font-weight:600;white-space:nowrap;"><span class="icon" data-icon="correo"></span> Pedir código</button></div>
+      </div>
+      <div class="inp-g"><label class="lbl">Contraseña actual *</label><div class="inp-con-ojo"><input class="inp" id="mi-cuenta-password-actual-pass" type="password" placeholder="Tu contraseña actual" style="width:100%;"><button type="button" class="btn-ojo" onclick="alternarVisibilidadPassword(this, 'mi-cuenta-password-actual-pass')" tabindex="-1" aria-label="Mostrar u ocultar contraseña"><span class="icon" data-icon="ojo"></span></button></div></div>
+      <div class="inp-g"><label class="lbl">Contraseña nueva *</label><div class="inp-con-ojo"><input class="inp" id="mi-cuenta-nueva-password-pass" type="password" placeholder="Mínimo 6 caracteres" style="width:100%;"><button type="button" class="btn-ojo" onclick="alternarVisibilidadPassword(this, 'mi-cuenta-nueva-password-pass')" tabindex="-1" aria-label="Mostrar u ocultar contraseña"><span class="icon" data-icon="ojo"></span></button></div></div>
+      <div style="font-size:11px;color:var(--ink-400);margin-bottom:14px;">Solo docentes y administradores pueden cambiar la contraseña.</div>
 
-    <div class="inp-g"><label class="lbl">Nuevo correo electrónico</label><input class="inp" id="mi-cuenta-correo" type="email" placeholder="dejar vacío si no lo cambias" style="width:100%;"></div>
+      <div class="error-msg" id="mi-cuenta-contrasena-error"></div>
 
-    <div class="inp-g"><label class="lbl">Nueva contraseña</label><div class="inp-con-ojo"><input class="inp" id="mi-cuenta-nueva-password" type="password" placeholder="dejar vacío si no la cambias" style="width:100%;"><button type="button" class="btn-ojo" onclick="alternarVisibilidadPassword(this, 'mi-cuenta-nueva-password')" tabindex="-1" aria-label="Mostrar u ocultar contraseña"><span class="icon" data-icon="ojo"></span></button></div></div>
-    <div style="font-size:10px;color:var(--ink-400);margin-top:-6px;margin-bottom:10px;">Si llenas la nueva contraseña: mínimo 6 caracteres.</div>
+      <div style="display:flex;gap:8px;justify-content:end;margin-top:10px;">
+        <button class="btn-sm" onclick="miCuentaIrVerDatos()">← Volver</button>
+        <button class="btn-sm primary" id="btn-mi-cuenta-contrasena" onclick="miCuentaGuardarContrasena()" style="font-weight:600;"><span class="icon" data-icon="llave"></span> Cambiar contraseña</button>
+      </div>
+    </div>
 
-    <div class="error-msg" id="mi-cuenta-error"></div>
     <div id="mi-cuenta-success" style="display:none;font-size:13px;color:var(--green-700);background:var(--green-100);padding:10px;border-radius:var(--r-md);margin-bottom:10px;"></div>
-
-    <div style="display:flex;gap:8px;justify-content:end;margin-top:10px;">
-      <button class="btn-sm" onclick="cerrarModalMiCuenta()">Cancelar</button>
-        <button class="btn-sm primary" id="btn-mi-cuenta" onclick="guardarMiCuenta()" style="font-weight:600;"><span class="icon" data-icon="guardar"></span> Guardar cambios</button>
-    </div>
   </div>
 </div>
 
@@ -6222,21 +6262,20 @@ async function verificarCambiarPassword() {
 // ─── MI CUENTA (docente: contraseña actual · admin: código de verificación) ───
 
 function abrirMiCuenta() {
-  document.getElementById('mi-cuenta-correo').value = ''
-  document.getElementById('mi-cuenta-nueva-password').value = ''
-  document.getElementById('mi-cuenta-documento').value = ''
-  document.getElementById('mi-cuenta-error').style.display = 'none'
+  document.getElementById('mi-cuenta-datos-error').style.display = 'none'
+  document.getElementById('mi-cuenta-contrasena-error').style.display = 'none'
   document.getElementById('mi-cuenta-success').style.display = 'none'
-  const esAdmin = currentUser && currentUser.rol === 'ADMIN'
-  document.getElementById('mi-cuenta-doc-flow').style.display = esAdmin ? 'none' : 'block'
-  document.getElementById('mi-cuenta-admin-flow').style.display = esAdmin ? 'block' : 'none'
-  document.getElementById('mi-cuenta-correo-primero').style.display = 'none'
-  document.getElementById('mi-cuenta-doc-input-g').style.display = esAdmin ? 'block' : 'none'
-  document.getElementById('mi-cuenta-sub').textContent = esAdmin
-    ? 'Cambia tu documento, contraseña o correo. Se requiere un código de verificación.'
-    : 'Cambia tu contraseña o correo. Se requiere la contraseña actual.'
   document.getElementById('mi-cuenta-password-actual').value = ''
-  document.getElementById('mi-cuenta-codigo').value = ''
+  document.getElementById('mi-cuenta-documento').value = ''
+  document.getElementById('mi-cuenta-correo').value = ''
+  document.getElementById('mi-cuenta-codigo-pass').value = ''
+  document.getElementById('mi-cuenta-password-actual-pass').value = ''
+  document.getElementById('mi-cuenta-nueva-password-pass').value = ''
+  document.getElementById('mi-cuenta-pantalla-ver').style.display = 'block'
+  document.getElementById('mi-cuenta-pantalla-datos').style.display = 'none'
+  document.getElementById('mi-cuenta-pantalla-contrasena').style.display = 'none'
+  document.getElementById('mi-cuenta-sub').textContent = 'Tus datos personales'
+  miCuentaCargarDatos()
   abrirModalSuave(document.getElementById('modal-mi-cuenta'))
 }
 
@@ -6376,57 +6415,93 @@ async function guardarCorreoPrimeraVez() {
   }
 }
 
-async function guardarMiCuenta() {
-  const err = document.getElementById('mi-cuenta-error')
-  const btn = document.getElementById('btn-mi-cuenta')
-  const esAdmin = currentUser && currentUser.rol === 'ADMIN'
+async function miCuentaIrVerDatos() {
+  document.getElementById('mi-cuenta-pantalla-ver').style.display = 'block'
+  document.getElementById('mi-cuenta-pantalla-datos').style.display = 'none'
+  document.getElementById('mi-cuenta-pantalla-contrasena').style.display = 'none'
+  document.getElementById('mi-cuenta-sub').textContent = 'Tus datos personales'
+  document.getElementById('mi-cuenta-datos-error').style.display = 'none'
+  document.getElementById('mi-cuenta-contrasena-error').style.display = 'none'
+  document.getElementById('mi-cuenta-success').style.display = 'none'
+  miCuentaCargarDatos()
+}
 
-  if (esAdmin) {
-    // ADMIN: código de verificación + documento/contraseña/correo opcionales
-    const codigo = document.getElementById('mi-cuenta-codigo').value.trim()
-    const nuevoDocumento = document.getElementById('mi-cuenta-documento').value.trim()
-    const nuevaPassword = document.getElementById('mi-cuenta-nueva-password').value
-    const nuevoCorreo = document.getElementById('mi-cuenta-correo').value.trim()
-    if (!codigo) { err.textContent = 'Pide e ingresa el código de verificación'; err.style.display = 'block'; return }
-    if (!nuevoDocumento && !nuevaPassword && !nuevoCorreo) { err.textContent = 'Llena el documento, la nueva contraseña o el nuevo correo'; err.style.display = 'block'; return }
-    btn.disabled = true
-    btn.innerHTML = '<span class="spinner"></span>Guardando...'
-    try {
-      const res = await fetch(API + '/api/auth/admin/mi-datos', {
-        method: 'PUT',
-        headers: { 'Authorization': 'Bearer ' + currentToken, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          codigo,
-          ...(nuevoDocumento && { nuevoDocumento }),
-          ...(nuevaPassword && { nuevaPassword }),
-          ...(nuevoCorreo && { nuevoCorreo })
-        })
-      })
-      const data = await res.json()
-      if (res.ok) {
-        document.getElementById('mi-cuenta-success').textContent = data.mensaje + (data.documento ? ' (nuevo documento: ' + data.documento + ')' : '')
-        document.getElementById('mi-cuenta-success').style.display = 'block'
-        err.style.display = 'none'
-        if (data.documento) guardarSesionLocal(currentToken, Object.assign({}, currentUser, { documento: data.documento }))
-        setTimeout(() => { cerrarModalMiCuenta() }, 2000)
-      } else {
-        err.textContent = data.error || 'Error'
-        err.style.display = 'block'
-      }
-    } catch (e) {
-      err.textContent = 'Error de conexión'
-      err.style.display = 'block'
+function miCuentaIrCambiarDatos() {
+  document.getElementById('mi-cuenta-pantalla-ver').style.display = 'none'
+  document.getElementById('mi-cuenta-pantalla-datos').style.display = 'block'
+  document.getElementById('mi-cuenta-pantalla-contrasena').style.display = 'none'
+  document.getElementById('mi-cuenta-sub').textContent = 'Cambiar tus datos'
+  document.getElementById('mi-cuenta-datos-error').style.display = 'none'
+  document.getElementById('mi-cuenta-success').style.display = 'none'
+  const documento = document.getElementById('mi-cuenta-dato-documento').textContent
+  const correo = document.getElementById('mi-cuenta-dato-correo').textContent
+  document.getElementById('mi-cuenta-documento').value = (documento === '—' ? '' : documento)
+  document.getElementById('mi-cuenta-correo').value = (correo === '—' ? '' : correo)
+  document.getElementById('mi-cuenta-password-actual').value = ''
+}
+
+function miCuentaIrCambiarContrasena() {
+  const esDocenteOAdmin = currentUser && (currentUser.rol === 'DOCENTE' || currentUser.rol === 'ADMIN')
+  if (!esDocenteOAdmin) {
+    document.getElementById('mi-cuenta-contrasena-error').textContent = 'Solo docentes y administradores pueden cambiar la contraseña.'
+    document.getElementById('mi-cuenta-contrasena-error').style.display = 'block'
+    return
+  }
+  document.getElementById('mi-cuenta-pantalla-ver').style.display = 'none'
+  document.getElementById('mi-cuenta-pantalla-datos').style.display = 'none'
+  document.getElementById('mi-cuenta-pantalla-contrasena').style.display = 'block'
+  document.getElementById('mi-cuenta-sub').textContent = 'Cambiar contraseña'
+  document.getElementById('mi-cuenta-contrasena-error').style.display = 'none'
+  document.getElementById('mi-cuenta-success').style.display = 'none'
+  document.getElementById('mi-cuenta-codigo-pass').value = ''
+  document.getElementById('mi-cuenta-password-actual-pass').value = ''
+  document.getElementById('mi-cuenta-nueva-password-pass').value = ''
+}
+
+async function miCuentaCargarDatos() {
+  try {
+    const res = await fetch(API + '/api/auth/mi-perfil', {
+      headers: { 'Authorization': 'Bearer ' + currentToken }
+    })
+    if (res.ok) {
+      const d = await res.json()
+      document.getElementById('mi-cuenta-dato-nombre').textContent = d.nombre || '—'
+      document.getElementById('mi-cuenta-dato-documento').textContent = d.documento || '—'
+      document.getElementById('mi-cuenta-dato-correo').textContent = d.correo || '—'
+      document.getElementById('mi-cuenta-dato-cargo').textContent = d.cargo || '—'
+      document.getElementById('mi-cuenta-sub').textContent = 'Tus datos personales · ' + d.cargo
+    } else {
+      document.getElementById('mi-cuenta-dato-nombre').textContent = '—'
+      document.getElementById('mi-cuenta-dato-documento').textContent = '—'
+      document.getElementById('mi-cuenta-dato-correo').textContent = '—'
+      document.getElementById('mi-cuenta-dato-cargo').textContent = '—'
     }
-    btn.disabled = false
-btn.innerHTML = icon('guardar') + ' Guardar cambios'
+  } catch (e) {
+    document.getElementById('mi-cuenta-dato-nombre').textContent = '—'
+    document.getElementById('mi-cuenta-dato-documento').textContent = '—'
+    document.getElementById('mi-cuenta-dato-correo').textContent = '—'
+    document.getElementById('mi-cuenta-dato-cargo').textContent = '—'
+  }
+}
+
+async function miCuentaGuardarDatos() {
+  const err = document.getElementById('mi-cuenta-datos-error')
+  const btn = document.getElementById('btn-mi-cuenta-datos')
+  const passwordActual = document.getElementById('mi-cuenta-password-actual').value
+  const nuevoDocumento = document.getElementById('mi-cuenta-documento').value.trim()
+  const nuevoCorreo = document.getElementById('mi-cuenta-correo').value.trim()
+
+  if (!passwordActual) {
+    err.textContent = 'La contraseña actual es requerida'
+    err.style.display = 'block'
+    return
+  }
+  if (!nuevoDocumento && !nuevoCorreo) {
+    err.textContent = 'Llena al menos el documento o el correo para cambiar'
+    err.style.display = 'block'
     return
   }
 
-  // DOCENTE: contraseña actual + correo/contraseña nuevos
-  const passwordActual = document.getElementById('mi-cuenta-password-actual').value
-  const nuevoCorreo = document.getElementById('mi-cuenta-correo').value.trim()
-  const nuevaPassword = document.getElementById('mi-cuenta-nueva-password').value
-  if (!passwordActual) { err.textContent = 'La contraseña actual es requerida'; err.style.display = 'block'; return }
   btn.disabled = true
   btn.innerHTML = '<span class="spinner"></span>Guardando...'
   try {
@@ -6435,7 +6510,7 @@ btn.innerHTML = icon('guardar') + ' Guardar cambios'
       headers: { 'Authorization': 'Bearer ' + currentToken, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         passwordActual,
-        ...(nuevaPassword && { nuevaPassword }),
+        ...(nuevoDocumento && { nuevoDocumento }),
         ...(nuevoCorreo && { nuevoCorreo })
       })
     })
@@ -6444,11 +6519,11 @@ btn.innerHTML = icon('guardar') + ' Guardar cambios'
       document.getElementById('mi-cuenta-success').textContent = data.mensaje
       document.getElementById('mi-cuenta-success').style.display = 'block'
       err.style.display = 'none'
-      setTimeout(() => { cerrarModalMiCuenta() }, 1500)
+      if (nuevoDocumento) guardarSesionLocal(currentToken, Object.assign({}, currentUser, { documento: nuevoDocumento }))
+      setTimeout(() => { miCuentaIrVerDatos() }, 1500)
     } else {
-      err.textContent = data.error || 'Error'
+      err.textContent = data.error || 'Error al actualizar'
       err.style.display = 'block'
-      document.getElementById('mi-cuenta-success').style.display = 'none'
     }
   } catch (e) {
     err.textContent = 'Error de conexión'
@@ -6457,6 +6532,86 @@ btn.innerHTML = icon('guardar') + ' Guardar cambios'
   btn.disabled = false
   btn.innerHTML = icon('guardar') + ' Guardar cambios'
 }
+
+async function miCuentaPedirCodigo() {
+  const btn = document.getElementById('btn-pedir-codigo-pass')
+  try {
+    btn.disabled = true
+    btn.innerHTML = '<span class="spinner"></span>Enviando...'
+    const res = await fetch(API + '/api/auth/codigo', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + currentToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    })
+    const data = await res.json()
+    if (res.ok) {
+      mostrarToast('ok', data.mensaje || 'Código enviado a tu correo de recuperación')
+    } else {
+      document.getElementById('mi-cuenta-contrasena-error').textContent = data.error || 'No se pudo enviar el código'
+      document.getElementById('mi-cuenta-contrasena-error').style.display = 'block'
+    }
+  } catch (e) {
+    document.getElementById('mi-cuenta-contrasena-error').textContent = 'Error de conexión'
+    document.getElementById('mi-cuenta-contrasena-error').style.display = 'block'
+  }
+  btn.disabled = false
+  btn.innerHTML = '<span class="icon" data-icon="correo"></span> Pedir código'
+}
+
+async function miCuentaGuardarContrasena() {
+  const err = document.getElementById('mi-cuenta-contrasena-error')
+  const btn = document.getElementById('btn-mi-cuenta-contrasena')
+  const codigo = document.getElementById('mi-cuenta-codigo-pass').value.trim()
+  const passwordActual = document.getElementById('mi-cuenta-password-actual-pass').value
+  const nuevaPassword = document.getElementById('mi-cuenta-nueva-password-pass').value
+
+  if (!codigo) {
+    err.textContent = 'El código de verificación es requerido'
+    err.style.display = 'block'
+    return
+  }
+  if (!passwordActual) {
+    err.textContent = 'La contraseña actual es requerida'
+    err.style.display = 'block'
+    return
+  }
+  if (!nuevaPassword) {
+    err.textContent = 'La contraseña nueva es requerida'
+    err.style.display = 'block'
+    return
+  }
+  if (nuevaPassword.length < 6) {
+    err.textContent = 'La contraseña nueva debe tener al menos 6 caracteres'
+    err.style.display = 'block'
+    return
+  }
+
+  btn.disabled = true
+  btn.innerHTML = '<span class="spinner"></span>Cambiando...'
+  try {
+    const res = await fetch(API + '/api/auth/cambiar-contrasena', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + currentToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ codigo, passwordActual, nuevaPassword })
+    })
+    const data = await res.json()
+    if (res.ok) {
+      document.getElementById('mi-cuenta-success').textContent = data.mensaje
+      document.getElementById('mi-cuenta-success').style.display = 'block'
+      err.style.display = 'none'
+      setTimeout(() => { miCuentaIrVerDatos() }, 1500)
+    } else {
+      err.textContent = data.error || 'Error al cambiar la contraseña'
+      err.style.display = 'block'
+    }
+  } catch (e) {
+    err.textContent = 'Error de conexión'
+    err.style.display = 'block'
+  }
+  btn.disabled = false
+  btn.innerHTML = icon('llave') + ' Cambiar contraseña'
+}
+
 
 async function cerrarPeriodo(periodo, anio) {
   confirmarAccion('¿Cerrar el período ' + periodo + ' (año ' + anio + ')?\nLos profesores ya no podrán guardar notas.', async (ok) => {
