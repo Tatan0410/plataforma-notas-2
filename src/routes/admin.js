@@ -322,8 +322,7 @@ router.post('/materias', async (req, res) => {
 // Lista FIJA de cursos vigentes de COLMETRO: grados 1° a 11° con salones
 // A-F (1A..11F). Los cursos existan o no estudiantes matriculados deben
 // aparecer como opción en los dropdowns del panel para poder asignarles
-// materias y mover estudiantes allí. '1104' se conserva como curso
-// especial (fixture del boletín de 11°).
+// materias y mover estudiantes allí.
 const CURSOS_VIGENTES = (() => {
   const lista = []
   for (let grado = 1; grado <= 11; grado++) {
@@ -331,13 +330,11 @@ const CURSOS_VIGENTES = (() => {
       lista.push(String(grado) + salon)
     }
   }
-  lista.push('1104')
   return lista
 })()
 
-// Deriva grado/jornada/sede de un código de curso COLMETRO:
-// '5C' → 5° · '11F' → 11° · '1104' → 11° (curso especial). Jornada única
-// de MAÑANA.
+// Deriva grado/jornada/sede de un código de curso COLMETRO: '5C' → 5°.
+// Jornada única de MAÑANA y una sola sede (PRINCIPAL).
 function derivarCurso(curso) {
   const codigo = String(curso).trim()
   const m = codigo.match(/^(\d+)/)
@@ -473,13 +470,13 @@ router.get('/cursos/extra', async (req, res) => {
 })
 
 // Eliminación de secciones creadas. SOLO cursos_extra: los vigentes
-// (1A-11F, 1104) son la base del colegio y no se eliminan. Un curso con
+// (1A-11F) son la base del colegio y no se eliminan. Un curso con
 // referencias (estudiantes, asignaciones, dirección, columnas, áreas o
 // boletines publicados) se rechaza con 409: nada queda colgando.
 router.delete('/cursos/:curso', async (req, res) => {
   try {
     const codigo = String(req.params.curso ?? '').trim().toUpperCase()
-    if (codigo !== '1104' && !/^([1-9]|1[01])[A-Z]$/.test(codigo)) {
+    if (!/^([1-9]|1[01])[A-Z]$/.test(codigo)) {
       return res.status(400).json({ error: 'Curso inválido' })
     }
     if (CURSOS_VIGENTES.includes(codigo)) {

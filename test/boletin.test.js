@@ -12,7 +12,13 @@ const { arrancarServidor } = require('./helpers/servidor')
 const { crearApi, login, ADMIN, DOCENTE } = require('./helpers/api')
 
 let srv, api, db, tokenAdmin, tokenDocente, anio
-let tok1104, tokOtro, est1104, estOtro
+let tokCurso, tokOtro, estCurso, estOtro
+
+// Cursos PROPIOS del test (solo existen en la copia temporal): 11Z es el
+// curso que se publica y 11Y el que no, para la REGLA DE ORO. Antes se usaba
+// el curso sembrado 1104, lo que ataba este test a la semilla.
+const CURSO = '11Z'
+const CURSO_OTRO = '11Y'
 
 before(async () => {
   srv = await arrancarServidor()
@@ -26,65 +32,66 @@ before(async () => {
   // corridas anteriores (curso = ''), lo que rompería la REGLA DE OORO.
   db.prepare('DELETE FROM boletines_publicados').run()
 
-  const ests = db.prepare("SELECT e.id, e.usuarioId FROM estudiantes e WHERE e.curso = '1104' LIMIT 1").all()
-  const otros = db.prepare("SELECT e.id, e.usuarioId FROM estudiantes e WHERE e.curso != '1104' LIMIT 1").all()
-  est1104 = ests[0]
-  estOtro = otros[0]
-
-  const docs = [est1104, estOtro].map(e =>
-    db.prepare('SELECT documento FROM usuarios WHERE id = ?').get(e.usuarioId).documento
-  )
-  for (const e of [est1104, estOtro]) {
-    db.prepare('UPDATE usuarios SET password = ? WHERE id = ?').run(bcrypt.hashSync('Boletin123', 10), e.usuarioId)
+  // ─── Fixture PROPIO: no depende de estudiantes sembrados ───
+  const CLAVE = 'Boletin123'
+  const hashClave = bcrypt.hashSync(CLAVE, 10)
+  const crearAlumno = (documento, nombre, curso) => {
+    const idU = crypto.randomUUID()
+    const idE = crypto.randomUUID()
+    db.prepare(
+      'INSERT INTO usuarios (id, correo, password, rol, nombre, documento, activo) VALUES (?, NULL, ?, ?, ?, ?, 1)'
+    ).run(idU, hashClave, 'ESTUDIANTE', nombre, documento)
+    db.prepare(
+      'INSERT INTO estudiantes (id, usuarioId, documento, codigo, sede, jornada, grado, curso) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(idE, idU, documento, documento, 'PRINCIPAL', 'MAÑANA', 11, curso)
+    return { id: idE, usuarioId: idU }
   }
-  tok1104 = await login(api, docs[0], 'Boletin123')
-  tokOtro = await login(api, docs[1], 'Boletin123')
 
-  // Limpieza de calificaciones del fixture
-  db.prepare('DELETE FROM calificaciones WHERE estudianteId IN (?, ?)').run(est1104.id, estOtro.id)
+  // 4 estudiantes con notas en 11Z (el curso del boletín) y 1 en 11Y
+  const alumnos = []
+  for (let k = 1; k <= 4; k++) {
+    alumnos.push(crearAlumno('8811' + String(1000 + k), 'EST BOLETIN ' + k, CURSO))
+  }
+  estCurso = alumnos[0]
+  estOtro = crearAlumno('88110009', 'EST BOLETIN OTRO', CURSO_OTRO)
 
-  // Aislamiento de áreas: la BD ficticia ya trae las áreas sembradas del
-  // colegio para el curso 1104. El test necesita que 1104 tenga SOLO sus dos
-  // áreas (A y B): si conviven con las sembradas, el estudiante no tiene nota
-  // en todas las materias y el boletín devuelve promedio/puesto en null.
-  // Se desasocian (area_cursos), sin tocar las áreas ni sus materias.
-  db.prepare("DELETE FROM area_cursos WHERE curso = '1104'").run()
+  tokCurso = await login(api, '88111001', CLAVE)
+  tokOtro = await login(api, '88110009', CLAVE)
 
-  // Áreas y materias
+  // Áreas y materias del curso propio (nace sin áreas: no hay que desasociar)
   const idAreaA = crypto.randomUUID(), idAreaB = crypto.randomUUID()
   db.prepare('INSERT INTO areas (id, nombre) VALUES (?, ?)').run(idAreaA, 'Área Test A')
   db.prepare('INSERT INTO areas (id, nombre) VALUES (?, ?)').run(idAreaB, 'Área Test B')
-  db.prepare('INSERT INTO area_cursos (id, areaid, curso) VALUES (?, ?, ?)').run(crypto.randomUUID(), idAreaA, '1104')
-  db.prepare('INSERT INTO area_cursos (id, areaid, curso) VALUES (?, ?, ?)').run(crypto.randomUUID(), idAreaB, '1104')
+  db.prepare('INSERT INTO area_cursos (id, areaid, curso) VALUES (?, ?, ?)').run(crypto.randomUUID(), idAreaA, CURSO)
+  db.prepare('INSERT INTO area_cursos (id, areaid, curso) VALUES (?, ?, ?)').run(crypto.randomUUID(), idAreaB, CURSO)
 
   const mats = db.prepare('SELECT id FROM materias LIMIT 2').all()
   const docenteFixture = db.prepare('SELECT id FROM docentes LIMIT 1').get()
   db.prepare('INSERT INTO area_materias (id, areaid, materiaid, porcentaje) VALUES (?, ?, ?, 4)').run(crypto.randomUUID(), idAreaA, mats[0].id)
   db.prepare('INSERT INTO area_materias (id, areaid, materiaid, porcentaje) VALUES (?, ?, ?, 1)').run(crypto.randomUUID(), idAreaB, mats[1].id)
 
-  // Notas P1, P2, P3 para est1104 y P1 para 3 estudiantes más (para el ranking)
+  // Notas P1, P2, P3 para el estudiante foco y P1 para los otros 3 (ranking)
   const insertar = (est, materiaId, periodo, def) => db.prepare(
     'INSERT INTO calificaciones (id, estudianteId, materiaId, docenteId, periodo, anio, definitiva, actualizadoEn) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)'
   ).run(crypto.randomUUID(), est.id, materiaId, docenteFixture.id, periodo, anio, def)
-  insertar(est1104, mats[0].id, 1, 7.0)
-  insertar(est1104, mats[1].id, 1, 6.0)
-  insertar(est1104, mats[0].id, 2, 4.0)
-  insertar(est1104, mats[1].id, 2, 7.0)
-  insertar(est1104, mats[0].id, 3, 6.0)
-  insertar(est1104, mats[1].id, 3, 9.0)
+  insertar(estCurso, mats[0].id, 1, 7.0)
+  insertar(estCurso, mats[1].id, 1, 6.0)
+  insertar(estCurso, mats[0].id, 2, 4.0)
+  insertar(estCurso, mats[1].id, 2, 7.0)
+  insertar(estCurso, mats[0].id, 3, 6.0)
+  insertar(estCurso, mats[1].id, 3, 9.0)
 
-  // 3 estudiantes más de 1104 con notas P1 (para probar ranking deportivo)
-  const extra = db.prepare("SELECT e.id, e.usuarioId FROM estudiantes e WHERE e.curso = '1104' AND e.id != ? LIMIT 3").all(est1104.id)
-  for (const ex of extra) {
-    db.prepare('DELETE FROM calificaciones WHERE estudianteId = ?').run(ex.id)
-    insertar(ex, mats[0].id, 1, [6.5, 6.5, 5.5][extra.indexOf(ex)]) // empate en 6.5 entre #0 y #1
-    insertar(ex, mats[1].id, 1, [6.5, 6.5, 5.5][extra.indexOf(ex)])
-  }
+  // Los otros 3 del curso, con notas P1 (para probar el ranking deportivo)
+  const extra = alumnos.slice(1)
+  extra.forEach((ex, k) => {
+    insertar(ex, mats[0].id, 1, [6.5, 6.5, 5.5][k]) // empate en 6.5 entre #0 y #1
+    insertar(ex, mats[1].id, 1, [6.5, 6.5, 5.5][k])
+  })
 
-  // Publicar P1, P2, P3 para 1104
-  await api.post('/api/admin/boletines', { token: tokenAdmin, body: { periodo: 1, curso: '1104' } })
-  await api.post('/api/admin/boletines', { token: tokenAdmin, body: { periodo: 2, curso: '1104' } })
-  await api.post('/api/admin/boletines', { token: tokenAdmin, body: { periodo: 3, curso: '1104' } })
+  // Publicar P1, P2, P3 para el curso propio
+  await api.post('/api/admin/boletines', { token: tokenAdmin, body: { periodo: 1, curso: CURSO } })
+  await api.post('/api/admin/boletines', { token: tokenAdmin, body: { periodo: 2, curso: CURSO } })
+  await api.post('/api/admin/boletines', { token: tokenAdmin, body: { periodo: 3, curso: CURSO } })
   // Nombre del rector
   await api.put('/api/admin/rector', { token: tokenAdmin, body: { nombre: 'RECTOR TEST PILOTO' } })
 })
@@ -92,7 +99,7 @@ before(async () => {
 after(async () => { db.close(); await srv.cerrar() })
 
 test('REGLA DE ORO: sin publicación → 403; otro curso sin publicación → 403', async () => {
-  const r = await api.get('/api/notas/mi-boletin?periodo=3&anio=' + (anio + 1), { token: tok1104 })
+  const r = await api.get('/api/notas/mi-boletin?periodo=3&anio=' + (anio + 1), { token: tokCurso })
   assert.equal(r.status, 403)
   const otro = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tokOtro })
   assert.equal(otro.status, 403)
@@ -104,19 +111,19 @@ test('secretaria del boletín: primero el nombre configurado por el ADMIN', asyn
   const guarda = await api.put('/api/admin/secretaria', { token: tokenAdmin, body: { nombre: 'SIX SEVEN' } })
   assert.equal(guarda.status, 200)
 
-  const r = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tok1104 })
+  const r = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tokCurso })
   assert.equal(r.status, 200)
   assert.equal(r.data.secretariaNombre, 'SIX SEVEN', 'el boletín usa el nombre configurado')
 
   // Sin configuración: respaldo con la primera cuenta activa cargo SECRETARIO
   db.prepare("DELETE FROM config_institucion WHERE clave = 'secretaria_nombre'").run()
-  const r2 = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tok1104 })
+  const r2 = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tokCurso })
   assert.equal(r2.status, 200)
   assert.ok(r2.data.secretariaNombre, 'sin configuración usa la primera cuenta con cargo SECRETARIO')
 })
 
 test('mi-boletin devuelve la misma forma del boletín oficial', async () => {
-  const r = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tok1104 })
+  const r = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tokCurso })
   assert.equal(r.status, 200)
   assert.ok('membrete' in r.data, 'lleva el membrete configurable')
   assert.ok('pie' in r.data, 'lleva el pie de página configurable')
@@ -133,7 +140,7 @@ test('mi-boletin devuelve la misma forma del boletín oficial', async () => {
 })
 
 test('boletín P1: solo columna P°1, CON promedio y puesto del período, celdas vacías sin nota', async () => {
-  const r = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tok1104 })
+  const r = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tokCurso })
   assert.equal(r.status, 200, JSON.stringify(r.data))
   assert.deepEqual(r.data.periodos, [1])
   // Promedio y puesto SOLO del período 1 (ponderado por I.H.S.)
@@ -158,12 +165,12 @@ test('boletín P1: solo columna P°1, CON promedio y puesto del período, celdas
   assert.ok(r.data.rectorFirma === undefined, 'rectorFirma ya NO existe en el response (firma virtual eliminada)')
   // Promedio y puesto (del período consultado, ponderado por I.H.S.)
   assert.equal(r.data.promedio, 6.8, 'promedio P1: (7.0*4 + 6.0*1) / 5')
-  assert.equal(r.data.puesto, 1, 'est1104 con 6.8 es único puesto 1')
+  assert.equal(r.data.puesto, 1, 'estCurso con 6.8 es único puesto 1')
   assert.equal(r.data.totalCurso, 4, '4 estudiantes con notas en P1')
 })
 
 test('boletín P3: columnas P1+P2+P3 pero sin datos de P4 (nunca existió)', async () => {
-  const r = await api.get('/api/notas/mi-boletin?periodo=3&anio=' + anio, { token: tok1104 })
+  const r = await api.get('/api/notas/mi-boletin?periodo=3&anio=' + anio, { token: tokCurso })
   assert.equal(r.status, 200)
   assert.deepEqual(r.data.periodos, [1, 2, 3])
   const mA = r.data.areas[0].materias[0]
@@ -176,8 +183,8 @@ test('boletín P3: columnas P1+P2+P3 pero sin datos de P4 (nunca existió)', asy
 
 test('materia sin nota en un período → celda VACÍA, sin "NS"', async () => {
   // Quitar las notas del P2 de la materia B
-  db.prepare('DELETE FROM calificaciones WHERE estudianteId = ? AND materiaId = ? AND periodo = 2').run(est1104.id, db.prepare('SELECT id FROM materias LIMIT 2 OFFSET 1').get().id)
-  const r = await api.get('/api/notas/mi-boletin?periodo=2&anio=' + anio, { token: tok1104 })
+  db.prepare('DELETE FROM calificaciones WHERE estudianteId = ? AND materiaId = ? AND periodo = 2').run(estCurso.id, db.prepare('SELECT id FROM materias LIMIT 2 OFFSET 1').get().id)
+  const r = await api.get('/api/notas/mi-boletin?periodo=2&anio=' + anio, { token: tokCurso })
   assert.equal(r.status, 200)
   const mB = r.data.areas[1].materias[0]
   assert.equal(mB.notas['2'], null, 'sin nota → null (celda vacía)')
@@ -194,7 +201,7 @@ test('PUT /rector: solo admin; nombre correcto viaja en el boletín', async () =
   assert.equal(comoDoc.status, 403)
   const cambio = await api.put('/api/admin/rector', { token: tokenAdmin, body: { nombre: 'RECTOR CAMBIADO' } })
   assert.equal(cambio.status, 200)
-  const bol = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tok1104 })
+  const bol = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tokCurso })
   assert.equal(bol.data.rectorNombre, 'RECTOR CAMBIADO')
   // El secretario/a del boletín: la BD ficticia trae la 99999998
   assert.ok(bol.data.secretariaNombre, 'el boletín individual lleva secretariaNombre (la de la BD ficticia)')
@@ -212,7 +219,7 @@ test('POST /materias: nombre duplicado normalizado → 400', async () => {
 })
 
 test('impresión masiva: lotes de 10, datos del curso, director/rector, sin datos cruzados', async () => {
-  const r = await api.get('/api/admin/boletines/curso?curso=1104&periodo=1&anio=' + anio, { token: tokenAdmin })
+  const r = await api.get('/api/admin/boletines/curso?curso=' + CURSO + '&periodo=1&anio=' + anio, { token: tokenAdmin })
   assert.equal(r.status, 200, JSON.stringify(r.data))
   assert.ok(r.data.boletines.length >= 1, 'al menos 1 estudiante')
   assert.ok(r.data.total >= r.data.boletines.length, 'total >= boletines devueltos')
@@ -228,24 +235,24 @@ test('impresión masiva: lotes de 10, datos del curso, director/rector, sin dato
 })
 
 test('impresión masiva: el director del curso sí; otro docente → 403; admin OK', async () => {
-  // Docente ficticio director de 1104 (el curso queda con un único director)
+  // Docente ficticio director del curso (el curso queda con un único director)
   const idUsuario = crypto.randomUUID()
   const idDocente = crypto.randomUUID()
   db.prepare(
     "INSERT INTO usuarios (id, correo, password, rol, nombre, documento, activo) VALUES (?, NULL, ?, 'DOCENTE', 'DIRECTOR MASIVO', '88000777', 1)"
   ).run(idUsuario, bcrypt.hashSync('Director123', 10))
   db.prepare('INSERT INTO docentes (id, usuarioId) VALUES (?, ?)').run(idDocente, idUsuario)
-  db.prepare('DELETE FROM directores_grupo WHERE curso = ?').run('1104')
-  db.prepare('INSERT INTO directores_grupo (id, docenteId, curso) VALUES (?, ?, ?)').run(crypto.randomUUID(), idDocente, '1104')
+  db.prepare('DELETE FROM directores_grupo WHERE curso = ?').run(CURSO)
+  db.prepare('INSERT INTO directores_grupo (id, docenteId, curso) VALUES (?, ?, ?)').run(crypto.randomUUID(), idDocente, CURSO)
   const tokenDirector = await login(api, '88000777', 'Director123')
 
-  const comoDirector = await api.get('/api/admin/boletines/curso?curso=1104&periodo=1&anio=' + anio, { token: tokenDirector })
+  const comoDirector = await api.get('/api/admin/boletines/curso?curso=' + CURSO + '&periodo=1&anio=' + anio, { token: tokenDirector })
   assert.equal(comoDirector.status, 200, 'el director del curso puede imprimir los boletines')
 
-  const comoDoc = await api.get('/api/admin/boletines/curso?curso=1104&periodo=1&anio=' + anio, { token: tokenDocente })
+  const comoDoc = await api.get('/api/admin/boletines/curso?curso=' + CURSO + '&periodo=1&anio=' + anio, { token: tokenDocente })
   assert.equal(comoDoc.status, 403, 'un docente que no dirige el curso sigue bloqueado')
 
-  const comoAdmin = await api.get('/api/admin/boletines/curso?curso=1104&periodo=1&anio=' + anio, { token: tokenAdmin })
+  const comoAdmin = await api.get('/api/admin/boletines/curso?curso=' + CURSO + '&periodo=1&anio=' + anio, { token: tokenAdmin })
   assert.equal(comoAdmin.status, 200)
 })
 
@@ -253,7 +260,7 @@ test('masiva trae directorNombre, rectorNombre y secretariaNombre para los aviso
   // El nombre de la secretaria también sale del panel ADMIN en la masiva
   await api.put('/api/admin/secretaria', { token: tokenAdmin, body: { nombre: 'SIX SEVEN' } })
 
-  const r = await api.get('/api/admin/boletines/curso?curso=1104&periodo=1&anio=' + anio, { token: tokenAdmin })
+  const r = await api.get('/api/admin/boletines/curso?curso=' + CURSO + '&periodo=1&anio=' + anio, { token: tokenAdmin })
   assert.equal(r.status, 200)
   const bol = r.data.boletines[0]
   // El frontend usa estos campos para los avisos: si son null → aviso visible
@@ -280,22 +287,22 @@ test('directores_grupo: un solo director por curso (UNIQUE en BD + 409 en POST)'
 
 test('ranking deportivo: empates comparten puesto y el siguiente salta (1,2,2,4)', async () => {
   // extra[0] y extra[1] tienen 6.5 (empate), extra[2] tiene 5.5
-  // est1104 tiene 6.5 — empata con extra[0] y extra[1]
-  // Esperado: est1104=1, extra[0]=1, extra[1]=1, extra[2]=4 (salta el 2 y el 3)
-  const extra = db.prepare("SELECT e.id, e.usuarioId FROM estudiantes e WHERE e.curso = '1104' AND e.id != ? LIMIT 3").all(est1104.id)
-  const r0 = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tok1104 })
-  assert.equal(r0.data.puesto, 1, 'est1104 con 6.5 empata en puesto 1')
+  // estCurso tiene 6.5 — empata con extra[0] y extra[1]
+  // Esperado: estCurso=1, extra[0]=1, extra[1]=1, extra[2]=4 (salta el 2 y el 3)
+  const extra = db.prepare("SELECT e.id, e.usuarioId FROM estudiantes e WHERE e.curso = ? AND e.id != ? LIMIT 3").all(CURSO, estCurso.id)
+  const r0 = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tokCurso })
+  assert.equal(r0.data.puesto, 1, 'estCurso con 6.5 empata en puesto 1')
   assert.equal(r0.data.totalCurso, 4, '4 estudiantes con notas P1')
 
-  // Cambiar SOLO la materia A de est1104 a 9.5 para probar el salto
-  db.prepare("UPDATE calificaciones SET definitiva = 9.5 WHERE estudianteId = ? AND periodo = 1 AND materiaId = (SELECT id FROM materias LIMIT 1)").run(est1104.id)
-  const r1 = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tok1104 })
-  assert.equal(r1.data.puesto, 1, 'est1104 con 9.5 (prom 7.75) es único puesto 1')
+  // Cambiar SOLO la materia A de estCurso a 9.5 para probar el salto
+  db.prepare("UPDATE calificaciones SET definitiva = 9.5 WHERE estudianteId = ? AND periodo = 1 AND materiaId = (SELECT id FROM materias LIMIT 1)").run(estCurso.id)
+  const r1 = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tokCurso })
+  assert.equal(r1.data.puesto, 1, 'estCurso con 9.5 (prom 7.75) es único puesto 1')
   assert.equal(r1.data.promedio, 8.8, 'promedio actualizado: (9.5*4 + 6.0*1) / 5')
 })
 
 test('impresión masiva: puesto del curso COMPLETO (no del lote) y sin datos cruzados', async () => {
-  const r = await api.get('/api/admin/boletines/curso?curso=1104&periodo=1&anio=' + anio, { token: tokenAdmin })
+  const r = await api.get('/api/admin/boletines/curso?curso=' + CURSO + '&periodo=1&anio=' + anio, { token: tokenAdmin })
   assert.equal(r.status, 200)
   const boletines = r.data.boletines
   assert.ok(boletines.length >= 2, 'al menos 2 estudiantes en el lote')
@@ -324,13 +331,13 @@ test('mostrar_puesto = 0: promedio SÍ, puesto NO; toggle funciona', async () =>
   // Activar mostrar_puesto = 0
   const off = await api.put('/api/admin/config-boletin', { token: tokenAdmin, body: { mostrarPuesto: false } })
   assert.equal(off.status, 200)
-  const bol = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tok1104 })
+  const bol = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tokCurso })
   assert.equal(bol.data.promedio, 8.8, 'el promedio sigue')
   assert.equal(bol.data.puesto, null, 'el puesto se oculta')
   assert.equal(bol.data.totalCurso, 0, 'totalCurso también se oculta')
   // Restaurar
   await api.put('/api/admin/config-boletin', { token: tokenAdmin, body: { mostrarPuesto: true } })
-  const bol2 = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tok1104 })
+  const bol2 = await api.get('/api/notas/mi-boletin?periodo=1&anio=' + anio, { token: tokCurso })
   assert.equal(bol2.data.puesto, 1, 'puesto restaurado')
 })
 

@@ -117,8 +117,11 @@ test('el admin puede crear SECRETARIOS/AS: mismo rol, cargo visible, firma el bo
   assert.equal(panel.status, 200, 'el secretario puede usar el panel admin')
 
   // El boletín masivo trae el nombre de la PRIMERA secretaria activa
-  // (la BD ficticia ya trae una sembrada 99999998 más antigua → gana ella)
-  const bol = await api.get('/api/admin/boletines/curso?curso=1104&periodo=1&anio=2026', { token: tokenAdmin })
+  // (la BD ficticia ya trae una sembrada 99999998 más antigua → gana ella).
+  // El curso se toma de los datos (cualquiera con estudiantes): no se fija
+  // un código concreto, así el test no depende de la semilla.
+  const unAlumno = (await api.get('/api/admin/estudiantes?limite=1', { token: tokenAdmin })).data.estudiantes[0]
+  const bol = await api.get('/api/admin/boletines/curso?curso=' + encodeURIComponent(unAlumno.curso) + '&periodo=1&anio=2026', { token: tokenAdmin })
   assert.equal(bol.status, 200)
   assert.ok(typeof bol.data.boletines[0].secretariaNombre === 'string' && bol.data.boletines[0].secretariaNombre.length > 0, 'la primera secretaria activa firma el boletín masivo')
   const listaDespues = (await api.get('/api/admin/administradores', { token: tokenAdmin })).data

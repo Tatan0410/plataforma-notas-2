@@ -52,7 +52,6 @@ Colombia). Nunca imprimas registros personales ni secretos en el chat.
 | Docente fixture (con correo para recuperación) | `30010001` | `test123` |
 | Docentes 2-20 | `30010002`-`30010020` | su documento |
 | Estudiantes (4000) | `99000001`-`99004000` | su documento |
-| Estudiantes fixture boletín | `99009001`-`99009006` | su documento |
 
 Tests heredados: insertan sus propios ficticios `88000xxx` (curso 9999) en
 la copia temporal de la BD. Todo test NUEVO crea sus cuentas ficticias y

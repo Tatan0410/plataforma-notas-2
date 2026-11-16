@@ -4459,7 +4459,7 @@ async function cargarAdminCursos() {
     grid.innerHTML = cursos.map((c, i) =>
       '<button onclick="verCursoDetalle(\'' + escArg(c.curso) + '\')" style="text-align:left;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:14px 16px;cursor:pointer;animation:filaEntra .25s var(--ease-out) both;animation-delay:' + (i * 20) + 'ms;">' +
         '<div style="font-size:17px;font-weight:700;color:var(--burgundy-700);font-family:var(--font-d);">' + esc(c.curso) + '</div>' +
-        '<div style="font-size:12px;color:var(--ink-500);margin-top:4px;">Grado ' + esc(c.grado ?? '—') + ' · ' + esc(c.sede || '—') + '</div>' +
+        '<div style="font-size:12px;color:var(--ink-500);margin-top:4px;">Grado ' + esc(c.grado ?? '—') + '</div>' +
         '<div style="font-size:12px;color:var(--ink-700);margin-top:8px;font-weight:600;">' + (c.totalEstudiantes ?? 0) + ' estudiante(s)</div>' +
         '<div style="font-size:11px;color:var(--ink-400);margin-top:8px;">Ver detalle →</div>' +
       '</button>'

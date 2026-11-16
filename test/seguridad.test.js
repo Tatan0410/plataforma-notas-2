@@ -24,12 +24,17 @@ before(async () => {
   tokenDocente = await login(api, DOCENTE.documento, DOCENTE.password)
   anio = new Date().getFullYear()
 
-  // Estudiante de 1104 con contraseña conocida
-  const est = db.prepare("SELECT e.id, e.usuarioId FROM estudiantes e WHERE e.curso = '1104' LIMIT 1").get()
+  // Estudiante PROPIO del test (no depende de estudiantes sembrados)
+  const idU = crypto.randomUUID(), idE = crypto.randomUUID()
+  db.prepare(
+    'INSERT INTO usuarios (id, correo, password, rol, nombre, documento, activo) VALUES (?, NULL, ?, ?, ?, ?, 1)'
+  ).run(idU, bcrypt.hashSync('SegTest123', 10), 'ESTUDIANTE', 'EST SEGURIDAD', '88120001')
+  db.prepare(
+    'INSERT INTO estudiantes (id, usuarioId, documento, codigo, sede, jornada, grado, curso) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(idE, idU, '88120001', '88120001', 'PRINCIPAL', 'MAÑANA', 11, '11W')
+  const est = { id: idE, usuarioId: idU }
   estPrueba = est
-  const doc = db.prepare('SELECT documento FROM usuarios WHERE id = ?').get(est.usuarioId).documento
-  db.prepare('UPDATE usuarios SET password = ? WHERE id = ?').run(bcrypt.hashSync('SegTest123', 10), est.usuarioId)
-  tokEst = await login(api, doc, 'SegTest123')
+  tokEst = await login(api, '88120001', 'SegTest123')
 
   // Materia y docente del fixture
   const mat = db.prepare('SELECT id FROM materias LIMIT 1').get()
@@ -78,7 +83,7 @@ before(async () => {
     .run(obsDocente, est.id, docente.id, mat.id)
   obsCreados.push(obsDocente)
 
-  // Docente "ajeno" (sin asignación a 1104) + su observación
+  // Docente "ajeno" (sin asignación al curso del estudiante) + su observación
   const usuAjeno = crypto.randomUUID()
   db.prepare("INSERT INTO usuarios (id, correo, password, rol, nombre, documento, activo) VALUES (?, NULL, ?, 'DOCENTE', 'DOCENTE AJENO TEST', '88000601', 1)").run(usuAjeno, bcrypt.hashSync('Ajeno123', 10))
   docAjenoId = crypto.randomUUID()
@@ -427,22 +432,24 @@ test('M12: nivelDeDesempeno viene del servicio único y devuelve MAYÚSCULAS', a
 })
 
 test('M13: /reporte-corte devuelve fechaCorte real (awaits en las queries)', async () => {
-  // Director de grupo del curso 1104 con un docente nuevo
+  // Curso del estudiante propio del test ('11W', creado en el before).
+  const CURSO = '11W'
+  // Director de grupo de ese curso con un docente nuevo
   const usuDir = crypto.randomUUID()
   db.prepare("INSERT INTO usuarios (id, correo, password, rol, nombre, documento, activo) VALUES (?, NULL, ?, 'DOCENTE', 'DIRECTOR TEST', '88000602', 1)").run(usuDir, bcrypt.hashSync('Director123', 10))
   const dirId = crypto.randomUUID()
   db.prepare('INSERT INTO docentes (id, usuarioId) VALUES (?, ?)').run(dirId, usuDir)
   try {
-    db.prepare('DELETE FROM directores_grupo WHERE curso = ?').run('1104')
-    db.prepare('INSERT INTO directores_grupo (id, docenteId, curso) VALUES (?, ?, ?)').run(crypto.randomUUID(), dirId, '1104')
+    db.prepare('DELETE FROM directores_grupo WHERE curso = ?').run(CURSO)
+    db.prepare('INSERT INTO directores_grupo (id, docenteId, curso) VALUES (?, ?, ?)').run(crypto.randomUUID(), dirId, CURSO)
 
     // sede real del curso + fecha de corte del período 1
-    const sede = db.prepare('SELECT sede FROM estudiantes WHERE curso = ? LIMIT 1').get('1104').sede
+    const sede = db.prepare('SELECT sede FROM estudiantes WHERE curso = ? LIMIT 1').get(CURSO).sede
     const fechaFutura = new Date(Date.now() + 7 * 86400000).toISOString()
     db.prepare('UPDATE periodos_config SET fecha_corte = ? WHERE sede = ? AND periodo = 1 AND anio = ?').run(fechaFutura, sede, anio)
 
     const tokDir = await login(api, '88000602', 'Director123')
-    const r = await api.get(`/api/notas/reporte-corte?curso=1104&periodo=1&anio=${anio}`, { token: tokDir })
+    const r = await api.get(`/api/notas/reporte-corte?curso=${CURSO}&periodo=1&anio=${anio}`, { token: tokDir })
     assert.equal(r.status, 200, `esperado 200, dio ${r.status}: ${JSON.stringify(r.data)}`)
     assert.ok(r.data.fechaCorte, 'fechaCorte debe llegar poblada (antes los awaits faltantes la dejaban en null)')
     assert.equal(r.data.yaPaso, false, 'con fecha futura yaPaso=false')

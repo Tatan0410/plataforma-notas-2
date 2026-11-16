@@ -36,12 +36,14 @@ test('GET /api/admin/cursos devuelve los vigentes de COLMETRO (1A-11F, con o sin
   const r = await api.get('/api/admin/cursos', { token: tokenAdmin })
   assert.equal(r.status, 200)
   assert.ok(Array.isArray(r.data))
-  assert.ok(r.data.length >= 66, `esperaba ≥66 cursos (1A-11F + 1104), llegaron ${r.data.length}`)
+  assert.equal(r.data.length, 66, `esperaba los 66 cursos (11 grados × 6 salones), llegaron ${r.data.length}`)
   assert.ok(r.data.every(c => typeof c === 'string'))
   // Los cursos sin estudiantes también deben aparecer
-  for (const vacio of ['1B', '5D', '11E', '1104']) {
+  for (const vacio of ['1B', '5D', '11E']) {
     assert.ok(r.data.includes(vacio), `el curso ${vacio} debe aparecer`)
   }
+  // El viejo curso de fixture 1104 ya NO es un curso del colegio
+  assert.ok(!r.data.includes('1104'), 'el curso 1104 no debe aparecer en los desplegables')
 })
 
 test('GET /api/admin/profesores expone correo, estado, documento y asignaciones', async () => {
@@ -250,13 +252,17 @@ test('DELETE /api/admin/cursos/:curso elimina una sección creada y desaparece d
   assert.ok(!extra.some(x => x.curso === '1G'), 'ya no aparece en GET /cursos/extra')
 })
 
-test('DELETE /api/admin/cursos: los vigentes (1A-11F, 1104) NO se eliminan', async () => {
-  for (const c of ['1A', '11F', '1104']) {
+test('DELETE /api/admin/cursos: los vigentes (1A-11F) NO se eliminan', async () => {
+  for (const c of ['1A', '11F']) {
     const r = await api.delete('/api/admin/cursos/' + c, { token: tokenAdmin })
     assert.equal(r.status, 400, `el vigente ${c} no se puede eliminar`)
     const lista = (await api.get('/api/admin/cursos', { token: tokenAdmin })).data
     assert.ok(lista.includes(c), `${c} sigue existiendo`)
   }
+  // '1104' ya no es un código válido de COLMETRO (solo grado + letra)
+  const viejo = await api.delete('/api/admin/cursos/1104', { token: tokenAdmin })
+  assert.equal(viejo.status, 400, 'el código 1104 se rechaza por formato')
+  assert.match(viejo.data.error, /inválido/i)
 })
 
 test('DELETE /api/admin/cursos: curso con estudiantes → 409 y no borra nada', async () => {

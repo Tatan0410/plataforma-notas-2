@@ -14,10 +14,9 @@
 //   * 66 CURSOS: grados 1° a 11°, salones A-F (1A..11F)
 //   * 4000 ESTUDIANTES: documentos 99000001..99004000, contraseña =
 //     documento, ~60 por salón, sede PRINCIPAL, jornada MAÑANA
-//   * Curso extra 1104 (6 estudiantes): lo usan las pruebas de boletín
 //   * Asignaciones materia-curso: la MATEMÁTICAS de cada curso es del
 //     docente 30010001 (los tests dependen de ello); el resto round-robin
-//   * Directores de grupo: los 67 cursos repartidos entre los 20 docentes
+//   * Directores de grupo: los 66 cursos repartidos entre los 20 docentes
 //   * Áreas con I.H.S. por curso (para el boletín)
 //   * Períodos 1-4 del año en curso para la sede PRINCIPAL (20/30/20/30)
 //   * --con-notas: notas aleatorias 1-10 del período 1 + asistencia de
@@ -184,12 +183,11 @@ const docentes = []
   }
   console.log('✓ Docentes: 20 (30010001=test123 con correo, resto contraseña = documento)')
 
-  // ─── 4. Cursos: 66 (grados 1-11 × salones A-F) + 1104 ───
+  // ─── 4. Cursos: 66 (grados 1-11 × salones A-F) ───
   const cursos = []
   for (let grado = 1; grado <= 11; grado++) {
     for (const s of SALONES) cursos.push({ nombre: String(grado) + s, grado })
   }
-  cursos.push({ nombre: '1104', grado: 11 }) // fixture de las pruebas de boletín
   const materiasDe = grado => (grado <= 5 ? MATERIAS.filter(m => m.primaria) : MATERIAS)
 
   // ─── 5. Asignaciones + directores + áreas ───
@@ -225,9 +223,7 @@ const docentes = []
   // ─── 4b. ÁREAS ÚNICAS (una por nombre) asignadas a muchos cursos ───
   // Cada área se crea UNA vez y se enlaza a su cohorte de cursos vía
   // area_cursos: el panel de Áreas muestra 8 filas, no una por curso.
-  // El curso 1104 es fixture de las pruebas de boletín — no se le asigna nada.
-  const cursosArea = cohorte => cursos.filter(({ nombre, grado }) => {
-    if (nombre === '1104') return false
+  const cursosArea = cohorte => cursos.filter(({ grado }) => {
     if (cohorte === 'general') return true
     if (cohorte === 'bachillerato') return grado >= 6
     return grado <= 5 // primaria
@@ -278,7 +274,7 @@ const docentes = []
   }
   console.log('✓ Períodos 1-4 del año', ANIO, '(', Object.values(pesos).join('/'), ')')
 
-  // ─── 7. 4000 estudiantes (99000001..99004000) + 6 del curso 1104 ───
+  // ─── 7. 4000 estudiantes (99000001..99004000) ───
   const TOTAL = 4000
   // Distribución: 66 cursos → 40 con 61 y 26 con 60 = 4000
   const porCurso = cursos.slice(0, 66).map((_, idx) => idx < 40 ? 61 : 60)
@@ -286,10 +282,10 @@ const docentes = []
   if (totalCheck !== TOTAL) throw new Error('Distribución mal: ' + totalCheck)
 
   const yaGenerados = await db.prepare("SELECT COUNT(*) c FROM usuarios WHERE documento LIKE '9900%' AND length(documento) = 8").get()
-  if (Number(yaGenerados.c) >= TOTAL + 6) {
+  if (Number(yaGenerados.c) >= TOTAL) {
     console.log('· Estudiantes ficticios ya existían:', Number(yaGenerados.c))
   } else {
-    console.log('Generando', TOTAL + 6, 'estudiantes (bcrypt cost 10: esto tarda unos minutos)...')
+    console.log('Generando', TOTAL, 'estudiantes (bcrypt cost 10: esto tarda unos minutos)...')
     let i = 0
     for (let c = 0; c < 66; c++) {
       const { nombre: curso, grado } = cursos[c]
@@ -311,22 +307,7 @@ const docentes = []
       if ((c + 1) % 6 === 0) process.stdout.write('\r  cursos poblados: ' + (c + 1) + '/66 (estudiantes: ' + i + ')   ')
     }
     console.log('')
-    // Curso 1104: 6 estudiantes
-    for (let k = 1; k <= 6; k++) {
-      const documento = '99009' + String(k).padStart(3, '0')
-      if (await existeUsuario(documento)) continue
-      await db.transaction(async () => {
-        const idU = uuid()
-        const idE = uuid()
-        await db.prepare(
-          'INSERT INTO usuarios (id, correo, password, rol, nombre, documento, activo) VALUES (?, NULL, ?, ?, ?, ?, 1)'
-        ).run(idU, hash(documento), 'ESTUDIANTE', 'EST BOLETIN ' + k, documento)
-        await db.prepare(
-          'INSERT INTO estudiantes (id, usuarioId, documento, codigo, sede, jornada, grado, curso) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-        ).run(idE, idU, documento, documento, SEDE, JORNADA, 11, '1104')
-      })()
-    }
-    console.log('✓ Estudiantes: 4000 en 66 cursos (~60 c/u) + 6 en 1104')
+    console.log('✓ Estudiantes: 4000 en 66 cursos (~60 c/u)')
     console.log('  Contraseña de todos: su número de documento · ej: 99000001 / 99000001')
 
     // Nombres con ñ/tildes que ordenan PRIMEROS (AARÓN < ADRIANA): la
@@ -350,7 +331,6 @@ const docentes = []
       const fechasAsistencia = ultimosDiasHabiles(3)
       let nCal = 0
       for (const { nombre: curso, grado } of cursos) {
-        if (curso === '1104') continue // fixture de las pruebas de boletín: sin notas
         const ests = await db.prepare('SELECT e.id, e.usuarioId FROM estudiantes e WHERE e.curso = ?').all(curso)
         const asigs = await db.prepare(
           'SELECT dm.materiaId, dm.docenteId FROM docente_materias dm WHERE dm.curso = ?'
