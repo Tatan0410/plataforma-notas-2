@@ -43,6 +43,13 @@ before(async () => {
   // Limpieza de calificaciones del fixture
   db.prepare('DELETE FROM calificaciones WHERE estudianteId IN (?, ?)').run(est1104.id, estOtro.id)
 
+  // Aislamiento de áreas: la BD ficticia ya trae las áreas sembradas del
+  // colegio para el curso 1104. El test necesita que 1104 tenga SOLO sus dos
+  // áreas (A y B): si conviven con las sembradas, el estudiante no tiene nota
+  // en todas las materias y el boletín devuelve promedio/puesto en null.
+  // Se desasocian (area_cursos), sin tocar las áreas ni sus materias.
+  db.prepare("DELETE FROM area_cursos WHERE curso = '1104'").run()
+
   // Áreas y materias
   const idAreaA = crypto.randomUUID(), idAreaB = crypto.randomUUID()
   db.prepare('INSERT INTO areas (id, nombre) VALUES (?, ?)').run(idAreaA, 'Área Test A')

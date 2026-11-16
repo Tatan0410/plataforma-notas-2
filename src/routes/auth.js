@@ -20,6 +20,17 @@ function hashCodigo(codigo) {
   return crypto.createHmac('sha256', _claveHmacCodigos).update(String(codigo)).digest('hex')
 }
 
+// Normaliza el nombre de una persona: colapsa espacios repetidos y recorta.
+// Devuelve null si no cumple el rango permitido (3 a 80 caracteres), para que
+// el llamador responda 400 en lugar de guardar un nombre vacío o absurdo.
+// Solo acepta texto: un objeto/arreglo se colaría como "[object Object]".
+function normalizarNombre(valor) {
+  if (typeof valor !== 'string') return null
+  const nombre = valor.replace(/\s+/g, ' ').trim()
+  if (nombre.length < 3 || nombre.length > 80) return null
+  return nombre
+}
+
 // Comparación en tiempo constante (evita timing oracle); valida largo
 function codigoCoincide(hashGuardado, codigoEnviado) {
   const hashCalculado = hashCodigo(codigoEnviado)
@@ -492,9 +503,22 @@ router.put('/mi-perfil', async (req, res) => {
 
     const updates = []
     const params = []
-    if (nuevoNombre) {
+    // El nombre viaja solo cuando "Cambiar mis datos" detecta que de verdad
+    // cambió. Se valida si la clave viene en el cuerpo (aunque llegue vacía):
+    // un nombre en blanco nunca debe escribirse.
+    let nombreLimpio = null
+    if (Object.prototype.hasOwnProperty.call(req.body, 'nuevoNombre')) {
+      if (datos.rol === 'ESTUDIANTE') {
+        return res.status(403).json({ error: 'Los estudiantes no pueden cambiar su nombre desde aquí' })
+      }
+      nombreLimpio = normalizarNombre(nuevoNombre)
+      if (!nombreLimpio) {
+        return res.status(400).json({ error: 'El nombre debe tener entre 3 y 80 caracteres' })
+      }
+    }
+    if (nombreLimpio) {
       updates.push('nombre = ?')
-      params.push(String(nuevoNombre).trim())
+      params.push(nombreLimpio)
     }
     if (nuevoDocumento) {
       if (!/^\d+$/.test(String(nuevoDocumento))) {
@@ -515,7 +539,7 @@ router.put('/mi-perfil', async (req, res) => {
       params.push(String(nuevoCorreo).trim())
     }
     if (updates.length === 0) {
-      return res.status(400).json({ error: 'Nada que actualizar (envía nuevoDocumento o nuevoCorreo)' })
+      return res.status(400).json({ error: 'Nada que actualizar (envía nuevoNombre, nuevoDocumento o nuevoCorreo)' })
     }
 
     params.push(usuario.id)
@@ -614,12 +638,17 @@ router.put('/admin/mi-datos', async (req, res) => {
       return res.status(400).json({ error: 'Código inválido o expirado. Te quedan ' + (MAX_INTENTOS_CODIGO - (intentosRecientes.c + 1)) + ' intentos.' })
     }
 
-    // ─── Aplicar los cambios (solo documento y correo; la contraseña va en POST /cambiar-contrasena) ───
+    // ─── Aplicar los cambios (nombre, documento y correo; la contraseña va en POST /cambiar-contrasena) ───
     const updates = []
     const params = []
-    if (nuevoNombre) {
+    let nombreLimpio = null
+    if (Object.prototype.hasOwnProperty.call(req.body, 'nuevoNombre') && String(nuevoNombre == null ? '' : nuevoNombre).trim() !== '') {
+      nombreLimpio = normalizarNombre(nuevoNombre)
+      if (!nombreLimpio) {
+        return res.status(400).json({ error: 'El nombre debe tener entre 3 y 80 caracteres' })
+      }
       updates.push('nombre = ?')
-      params.push(String(nuevoNombre).trim())
+      params.push(nombreLimpio)
     }
     if (nuevoDocumento) {
       if (!/^\d+$/.test(String(nuevoDocumento))) {
@@ -658,7 +687,7 @@ router.put('/admin/mi-datos', async (req, res) => {
       ? 'Dato actualizado exitosamente'
       : 'Datos actualizados exitosamente'
     const respuesta = { mensaje }
-    if (nuevoNombre) respuesta.nombre = String(nuevoNombre)
+    if (nombreLimpio) respuesta.nombre = nombreLimpio
     if (nuevoDocumento) respuesta.documento = String(nuevoDocumento)
     res.json(respuesta)
   } catch (error) {

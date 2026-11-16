@@ -44,6 +44,28 @@ test('GET /api/admin/cursos devuelve los vigentes de COLMETRO (1A-11F, con o sin
   }
 })
 
+test('GET /api/admin/profesores expone correo, estado, documento y asignaciones', async () => {
+  const r = await api.get('/api/admin/profesores', { token: tokenAdmin })
+  assert.equal(r.status, 200)
+  assert.ok(Array.isArray(r.data) && r.data.length >= 1)
+
+  for (const p of r.data) {
+    assert.ok(Object.prototype.hasOwnProperty.call(p, 'correo'),
+      'cada docente debe traer la clave correo (así la tabla del panel puede mostrar la columna)')
+    assert.ok(p.nombre, 'nombre presente')
+    assert.ok(p.documento, 'documento presente')
+    assert.ok(p.docenteId, 'docenteId presente')
+    assert.equal(typeof p.activo, 'number', 'activo viaja como 0/1')
+    assert.ok(Array.isArray(p.asignaciones), 'asignaciones es un arreglo')
+  }
+
+  // El docente fixture tiene correo de recuperación configurado
+  const fixture = r.data.find(p => p.documento === DOCENTE.documento)
+  assert.ok(fixture, 'el docente fixture debe aparecer en el listado')
+  assert.ok(fixture.correo && fixture.correo.includes('@'),
+    'el correo del docente debe llegar a la tabla, no vacío')
+})
+
 test('la búsqueda por nombre ignora tildes y ñ (ambas direcciones)', async () => {
   // Estudiante real de la BD con Ñ en el apellido (la matrícula trae 58)
   const r = await api.get('/api/admin/estudiantes?limite=100', { token: tokenAdmin })

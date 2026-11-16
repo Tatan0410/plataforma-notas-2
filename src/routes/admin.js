@@ -41,7 +41,7 @@ router.use(verificarTokenAdmin)
 router.get('/profesores', async (req, res) => {
   try {
     const rows = await prisma._db.prepare(`
-      SELECT u.id, u.nombre, u.documento, u.activo, d.id AS "docenteId"
+      SELECT u.id, u.nombre, u.documento, u.correo, u.activo, d.id AS "docenteId"
       FROM usuarios u
       JOIN docentes d ON d.usuarioId = u.id
       ORDER BY u.nombre ASC

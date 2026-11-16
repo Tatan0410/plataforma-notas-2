@@ -1343,7 +1343,7 @@ body::before {
       <div style="flex:1;min-width:200px;">
         <label class="lbl" for="admin-prof-busqueda" style="margin-bottom:4px;">Buscar profesor</label>
         <div style="position:relative;display:flex;align-items:center;">
-          <input class="inp" id="admin-prof-busqueda" placeholder="Buscar por nombre o documento..." style="width:100%;padding-right:28px;" oninput="filtrarAdminProfesores()" autocomplete="off">
+          <input class="inp" id="admin-prof-busqueda" placeholder="Buscar por nombre, documento o correo..." style="width:100%;padding-right:28px;" oninput="filtrarAdminProfesores()" autocomplete="off">
           <button type="button" id="admin-prof-btn-limpiar-busqueda" onclick="limpiarBusquedaProf()" title="Borrar búsqueda" style="display:none;position:absolute;right:6px;border:none;background:transparent;color:var(--ink-400);cursor:pointer;font-size:13px;padding:2px 4px;">✕</button>
         </div>
       </div>
@@ -1393,12 +1393,13 @@ body::before {
     <div id="admin-prof-chips-materias" style="display:none;gap:6px;flex-wrap:wrap;align-items:center;margin-top:-6px;margin-bottom:12px;"></div>
 
     <div style="overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);">
-      <table style="width:100%;border-collapse:collapse;font-size:13px;min-width:600px;">
+      <table style="width:100%;border-collapse:collapse;font-size:13px;min-width:820px;">
         <thead><tr style="background:var(--cream-100);">
           <th style="padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);">Nombre</th>
           <th style="padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);">Documento</th>
-          <th style="padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);">Cursos / Materias</th>
+          <th style="padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);">Correo</th>
           <th style="padding:10px 12px;text-align:center;border-bottom:1px solid var(--line);">Estado</th>
+          <th style="padding:10px 12px;text-align:center;border-bottom:1px solid var(--line);">Asignaturas</th>
           <th style="padding:10px 12px;text-align:center;border-bottom:1px solid var(--line);">Acciones</th>
         </tr></thead>
         <tbody id="admin-tb-profesores"></tbody>
@@ -1914,6 +1915,11 @@ body::before {
     <!-- ─── PANTALLA B: CAMBIAR DATOS ─── -->
     <div id="mi-cuenta-pantalla-datos" style="display:none;">
       <div class="inp-g"><label class="lbl">Contraseña actual *</label><div class="inp-con-ojo"><input class="inp" id="mi-cuenta-password-actual" type="password" placeholder="Tu contraseña actual" style="width:100%;"><button type="button" class="btn-ojo" onclick="alternarVisibilidadPassword(this, 'mi-cuenta-password-actual')" tabindex="-1" aria-label="Mostrar u ocultar contraseña"><span class="icon" data-icon="ojo"></span></button></div></div>
+      <div class="inp-g" id="mi-cuenta-campo-nombre" style="display:none;">
+        <label class="lbl" for="mi-cuenta-nombre">Nombre completo</label>
+        <input class="inp" id="mi-cuenta-nombre" type="text" maxlength="80" autocomplete="name" placeholder="Tu nombre completo" style="width:100%;">
+        <div style="font-size:10px;color:var(--ink-400);margin-top:4px;">Solo docentes y administradores pueden cambiar el nombre.</div>
+      </div>
       <div class="inp-g"><label class="lbl">Nuevo número de documento</label><input class="inp" id="mi-cuenta-documento" type="text" inputmode="numeric" placeholder="dejar vacío si no lo cambias" style="width:100%;"></div>
       <div class="inp-g"><label class="lbl">Nuevo correo electrónico</label><input class="inp" id="mi-cuenta-correo" type="email" placeholder="dejar vacío si no lo cambias" style="width:100%;"></div>
       <div style="font-size:10px;color:var(--ink-400);margin-top:-6px;margin-bottom:14px;">Deja vacío lo que no quieras cambiar.</div>
@@ -4053,42 +4059,6 @@ function renderAreasEstudiante(areas) {
 // cierra ~50 callers de una sola vez (data.error, data.mensaje,
 // títulos de columnas, nombres de cursos, etc.)
 
-// Función de fetch con reintento ante errores de checkpoint (403 de Vercel).
-// Reintenta una vez tras 1 segundo si la respuesta no es OK.
-async function fetchConReintentoCheckpoint(url, options) {
-  try {
-    const res = await fetch(url, options)
-    if (res.ok) return res
-    await new Promise(r => setTimeout(r, 1000))
-    return fetch(url, options)
-  } catch (e) {
-    await new Promise(r => setTimeout(r, 1000))
-    return fetch(url, options)
-  }
-}
-
-// Guarda la sesión (token + usuario) en localStorage para persistir entre recargas.
-function guardarSesionLocal(token, usuario) {
-  try {
-    localStorage.setItem('sc-sesion', JSON.stringify({ token, usuario }))
-  } catch (e) { /* localStorage no disponible */ }
-}
-
-// Restaura cambios locales pendientes (placeholder).
-function restaurarCambiosLocal() {
-  // No hay cambios pendientes por restaurar en esta versión
-}
-
-// Animación de sacudida para el formulario de login cuando hay error.
-function sacudirLogin() {
-  const form = document.getElementById('login-form')
-  if (!form) return
-  form.classList.remove('sacudir')
-  void form.offsetWidth
-  form.classList.add('sacudir')
-  setTimeout(() => form.classList.remove('sacudir'), 400)
-}
-
 function mostrarToast(tipo, msg) {
   const t = document.getElementById('toast')
   t.textContent = '' // limpiar contenido previo
@@ -4980,11 +4950,14 @@ function showAdminPortal(user) {
 
 let _adminProfesoresList = []
 let _adminCursosList = []
+// Docentes cuyo detalle de materias está desplegado. Se vacía al buscar para
+// que el listado vuelva a quedar compacto.
+let _profExpandidos = new Set()
 
 async function cargarAdminProfesores() {
   mostrarSeccionAdmin('admin-profesores-section')
   const tb = document.getElementById('admin-tb-profesores')
-  tb.innerHTML = skeletonFilas(5)
+  tb.innerHTML = skeletonFilas(6)
   try {
     const [profRes, curRes] = await Promise.all([
       fetch(API + '/api/admin/profesores', { headers: { 'Authorization': 'Bearer ' + currentToken } }),
@@ -5174,6 +5147,9 @@ function filtrarAdminProfesores() {
   const norm = str => (str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   const qNorm = norm(q)
 
+  // Al buscar se colapsan todos los detalles: el barrido queda compacto.
+  if (q && _profExpandidos.size) _profExpandidos.clear()
+
   const checks = document.querySelectorAll('.chk-curso-prof:checked')
   const cursosSel = Array.from(checks).map(cb => cb.value)
 
@@ -5234,7 +5210,8 @@ function filtrarAdminProfesores() {
   const filtrados = _adminProfesoresList.filter(p => {
     const coincideTexto = !qNorm ||
       norm(p.nombre).includes(qNorm) ||
-      (p.documento && String(p.documento).includes(q))
+      (p.documento && String(p.documento).includes(q)) ||
+      (p.correo && norm(p.correo).includes(qNorm))
 
     // Coincidencia POR ASIGNACIÓN (no por campo suelto): curso y materia deben
     // cumplirse en el MISMO par. Si no, un profesor con CN@5A y MAT@1B pasaría
@@ -5262,45 +5239,93 @@ function filtrarAdminProfesores() {
   }
 
   if (!filtrados.length) {
-    tb.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--ink-400);font-size:13px;">No se encontraron profesores que coincidan con la búsqueda</td></tr>'
+    tb.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--ink-400);font-size:13px;">No se encontraron profesores que coincidan con la búsqueda</td></tr>'
     return
   }
 
   tb.innerHTML = filtrados.map(p => {
     const active = p.activo
     const badge = active ? '<span style="background:var(--green-100);color:var(--green-700);padding:2px 8px;border-radius:2px;font-size:11px;font-weight:600;">Activo</span>' : '<span style="background:var(--red-100);color:var(--red-700);padding:2px 8px;border-radius:2px;font-size:11px;font-weight:600;">Inactivo</span>'
-    const asig = (p.asignaciones && p.asignaciones.length) ? p.asignaciones.map(a => {
-      const matTxt = resaltarTexto(a.materia, q)
-      const cursoCumple = cursosSel.length > 0 && cursosSel.includes(a.curso)
-      const matCumple = materiasSel.length > 0 && materiasSel.includes(String(a.materia))
-      // Resaltado por PAR: con ambos filtros activos solo se marca verde la
-      // asignación cuyo curso Y materia coinciden a la vez (el par que hace
-      // coincidir la fila). Con un solo filtro, vale la parte que corresponde.
-      // Así "1B + Sociales" no pinta los Sociales de 5A y 7C de un mismo docente.
-      const esParCoincidente = (cursosSel.length > 0 && materiasSel.length > 0)
-        ? (cursoCumple && matCumple)
-        : (cursoCumple || matCumple)
-      const matHtml = esParCoincidente
-        ? '<mark style="background:#DCF8C6;color:inherit;padding:0 1px;border-radius:2px;">' + matTxt + '</mark>'
-        : matTxt
-      const cursoHtml = esParCoincidente
-        ? '<mark style="background:#DCF8C6;color:inherit;padding:0 1px;border-radius:2px;">' + esc(a.curso) + '</mark>'
-        : esc(a.curso)
-      return cursoHtml + ' · ' + matHtml
-    }).join('<br>') : '<span style="color:var(--ink-400);font-size:11px;">Sin asignaciones</span>'
+    // Detalle oculto: las materias se agrupan por curso para que se lea como
+    // "5A · Matemáticas, Sociales" y no como una lista plana interminable.
+    const porCurso = {}
+    ;(p.asignaciones || []).forEach(a => {
+      const curso = a.curso == null ? 'Sin curso' : String(a.curso)
+      if (!porCurso[curso]) porCurso[curso] = []
+      porCurso[curso].push(String(a.materia))
+    })
+    const cursosDetalle = Object.keys(porCurso).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    const totalAsig = (p.asignaciones || []).length
+    const marcar = html => '<mark style="background:#DCF8C6;color:inherit;padding:0 1px;border-radius:2px;">' + html + '</mark>'
+    const asig = cursosDetalle.length ? cursosDetalle.map(curso => {
+      const cursoCumple = cursosSel.length > 0 && cursosSel.includes(curso)
+      const materias = porCurso[curso].map(materia => {
+        const matCumple = materiasSel.length > 0 && materiasSel.includes(materia)
+        // Resaltado por PAR: con ambos filtros activos solo se marca verde la
+        // materia del curso que coincide a la vez. Así "1B + Sociales" no pinta
+        // los Sociales de 5A y 7C del mismo docente.
+        const esParCoincidente = (cursosSel.length > 0 && materiasSel.length > 0)
+          ? (cursoCumple && matCumple)
+          : (cursoCumple || matCumple)
+        const matHtml = esc(materia)
+        return esParCoincidente ? marcar(matHtml) : matHtml
+      }).join(' · ')
+      const cursoHtml = cursoCumple ? marcar(esc(curso)) : esc(curso)
+      return '<div style="display:flex;gap:10px;padding:4px 0;border-bottom:1px dashed var(--line-soft);">' +
+        '<span style="min-width:58px;font-weight:700;color:var(--burgundy-700);">' + cursoHtml + '</span>' +
+        '<span style="color:var(--ink-600);">' + materias + '</span>' +
+        '</div>'
+    }).join('') : '<span style="color:var(--ink-400);font-size:11px;">Sin asignaciones</span>'
     const actionBtn = active
       ? '<button class="btn-sm" onclick="adminToggleActivo(\'' + p.id + '\',0)" style="font-size:11px;">Desactivar</button>'
       : '<button class="btn-sm success" onclick="adminToggleActivo(\'' + p.id + '\',1)" style="font-size:11px;">Activar</button>'
     const passBtn = '<button class="btn-sm" onclick="adminMostrarModalPass(\'' + p.id + '\',\'' + escArg(p.nombre) + '\')" style="font-size:11px;">' + icon('llave') + ' Cambiar contraseña</button>'
     const correoBtn = '<button class="btn-sm" onclick="adminMostrarModalCorreo(\'' + p.id + '\',\'' + escArg(p.nombre) + '\',\'' + escArg(p.correo) + '\')" style="font-size:11px;">' + icon('correo') + ' Correo</button>'
-    return '<tr>' +
+    const docBtn = '<button class="btn-sm" onclick="adminMostrarModalDoc(\'' + p.id + '\',\'' + escArg(p.nombre) + '\',\'' + escArg(p.documento) + '\')" style="font-size:11px;">' + icon('documento') + ' Documento</button>'
+    const delBtn = '<button class="btn-sm" onclick="adminEliminarProfesor(\'' + p.id + '\')" style="font-size:11px;color:var(--red-700);">Eliminar</button>'
+    const acciones = '<div style="display:flex;flex-wrap:wrap;gap:4px;justify-content:center;">' +
+      actionBtn + passBtn + correoBtn + docBtn + delBtn +
+      '</div>'
+    const detId = 'prof-det-' + p.id
+    const expandido = _profExpandidos.has(p.id)
+    const verBtn = '<button type="button" class="btn-sm" data-prof="' + esc(p.id) + '" data-total="' + totalAsig + '" ' +
+      'aria-expanded="' + (expandido ? 'true' : 'false') + '" aria-controls="' + esc(detId) + '" ' +
+      'onclick="toggleMateriasProf(this)" style="font-size:11px;white-space:nowrap;">' +
+      (expandido ? 'Ocultar' : 'Ver (' + totalAsig + ')') + '</button>'
+    const correoTxt = p.correo ? resaltarTexto(p.correo, q) : '<span style="color:var(--ink-400);">—</span>'
+    return '<tr class="prof-fila">' +
       '<td style="padding:10px 12px;border-bottom:1px solid var(--line);font-weight:600;">' + resaltarTexto(p.nombre, q) + '</td>' +
       '<td style="padding:10px 12px;border-bottom:1px solid var(--line);">' + resaltarTexto(String(p.documento), q) + '</td>' +
-      '<td style="padding:10px 12px;border-bottom:1px solid var(--line);font-size:12px;">' + asig + '</td>' +
+      '<td style="padding:10px 12px;border-bottom:1px solid var(--line);font-size:12px;">' + correoTxt + '</td>' +
       '<td style="padding:10px 12px;border-bottom:1px solid var(--line);text-align:center;">' + badge + '</td>' +
-      '<td style="padding:10px 12px;border-bottom:1px solid var(--line);text-align:center;">' + actionBtn + ' ' + passBtn + ' ' + correoBtn + ' <button class="btn-sm" onclick="adminMostrarModalDoc(\'' + p.id + '\',\'' + escArg(p.nombre) + '\',\'' + escArg(p.documento) + '\')" style="font-size:11px;">' + icon('documento') + ' Documento</button> <button class="btn-sm" onclick="adminEliminarProfesor(\'' + p.id + '\')" style="font-size:11px;color:var(--red-700);">Eliminar</button></td>' +
+      '<td style="padding:10px 12px;border-bottom:1px solid var(--line);text-align:center;">' + verBtn + '</td>' +
+      '<td style="padding:10px 12px;border-bottom:1px solid var(--line);">' + acciones + '</td>' +
+      '</tr>' +
+      '<tr class="prof-detalle" id="' + esc(detId) + '"' + (expandido ? '' : ' style="display:none;"') + '>' +
+        '<td colspan="6" style="padding:0;border-bottom:1px solid var(--line);background:var(--cream-50);">' +
+          '<div style="padding:10px 14px;">' +
+            '<div style="font-size:10.5px;font-weight:700;color:var(--ink-500);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;">Materias que imparte</div>' +
+            '<div style="font-size:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:0 18px;">' + asig + '</div>' +
+          '</div>' +
+        '</td>' +
       '</tr>'
   }).join('')
+}
+
+// Despliega u oculta las materias de un docente sin re-renderizar la tabla:
+// el foco se queda en el botón y el scroll no salta de posición.
+function toggleMateriasProf(btn) {
+  if (!btn) return
+  const id = btn.getAttribute('data-prof')
+  const detalle = document.getElementById('prof-det-' + id)
+  if (!detalle) return
+  const abrir = detalle.style.display === 'none'
+  detalle.style.display = abrir ? '' : 'none'
+  btn.setAttribute('aria-expanded', abrir ? 'true' : 'false')
+  const total = btn.getAttribute('data-total') || ''
+  btn.textContent = abrir ? 'Ocultar' : 'Ver' + (total ? ' (' + total + ')' : '')
+  if (abrir) _profExpandidos.add(id)
+  else _profExpandidos.delete(id)
 }
 
 async function cargarAdminAsignaciones() {
@@ -6472,6 +6497,13 @@ function miCuentaIrCambiarDatos() {
   document.getElementById('mi-cuenta-success').style.display = 'none'
   const documento = document.getElementById('mi-cuenta-dato-documento').textContent
   const correo = document.getElementById('mi-cuenta-dato-correo').textContent
+  const nombre = document.getElementById('mi-cuenta-dato-nombre').textContent
+  // El nombre solo se puede editar siendo DOCENTE o ADMIN: el backend
+  // rechaza el cambio para estudiantes con 403.
+  const puedeCambiarNombre = !!currentUser && (currentUser.rol === 'DOCENTE' || currentUser.rol === 'ADMIN')
+  const campoNombre = document.getElementById('mi-cuenta-campo-nombre')
+  if (campoNombre) campoNombre.style.display = puedeCambiarNombre ? 'block' : 'none'
+  document.getElementById('mi-cuenta-nombre').value = (puedeCambiarNombre && nombre !== '—') ? nombre : ''
   document.getElementById('mi-cuenta-documento').value = (documento === '—' ? '' : documento)
   document.getElementById('mi-cuenta-correo').value = (correo === '—' ? '' : correo)
   document.getElementById('mi-cuenta-password-actual').value = ''
@@ -6528,13 +6560,26 @@ async function miCuentaGuardarDatos() {
   const nuevoDocumento = document.getElementById('mi-cuenta-documento').value.trim()
   const nuevoCorreo = document.getElementById('mi-cuenta-correo').value.trim()
 
+  // El nombre solo cuenta si el campo está visible (DOCENTE/ADMIN) y de
+  // verdad cambió; enviarlo idéntico solo produciría un UPDATE inútil.
+  const campoNombre = document.getElementById('mi-cuenta-campo-nombre')
+  const nombreVisible = !!campoNombre && campoNombre.style.display !== 'none'
+  const nombreActual = document.getElementById('mi-cuenta-dato-nombre').textContent
+  const nombreEscrito = nombreVisible ? document.getElementById('mi-cuenta-nombre').value.trim() : ''
+  const nuevoNombre = (nombreEscrito && nombreEscrito !== (nombreActual === '—' ? '' : nombreActual)) ? nombreEscrito : ''
+
   if (!passwordActual) {
     err.textContent = 'La contraseña actual es requerida'
     err.style.display = 'block'
     return
   }
-  if (!nuevoDocumento && !nuevoCorreo) {
-    err.textContent = 'Llena al menos el documento o el correo para cambiar'
+  if (!nuevoNombre && !nuevoDocumento && !nuevoCorreo) {
+    err.textContent = 'Cambia al menos un dato: nombre, documento o correo'
+    err.style.display = 'block'
+    return
+  }
+  if (nombreVisible && document.getElementById('mi-cuenta-nombre').value.trim() && nuevoNombre.length < 3) {
+    err.textContent = 'El nombre debe tener al menos 3 caracteres'
     err.style.display = 'block'
     return
   }
@@ -6547,6 +6592,7 @@ async function miCuentaGuardarDatos() {
       headers: { 'Authorization': 'Bearer ' + currentToken, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         passwordActual,
+        ...(nuevoNombre && { nuevoNombre }),
         ...(nuevoDocumento && { nuevoDocumento }),
         ...(nuevoCorreo && { nuevoCorreo })
       })
@@ -6556,7 +6602,18 @@ async function miCuentaGuardarDatos() {
       document.getElementById('mi-cuenta-success').textContent = data.mensaje
       document.getElementById('mi-cuenta-success').style.display = 'block'
       err.style.display = 'none'
-      if (nuevoDocumento) guardarSesionLocal(currentToken, Object.assign({}, currentUser, { documento: nuevoDocumento }))
+      const sesion = Object.assign({}, currentUser)
+      if (nuevoNombre) sesion.nombre = nuevoNombre
+      if (nuevoDocumento) sesion.documento = nuevoDocumento
+      if (nuevoNombre || nuevoDocumento) {
+        currentUser = sesion
+        guardarSesionLocal(currentToken, sesion)
+      }
+      // Refrescar el nombre en la barra superior sin esperar al sondeo de 30 s
+      if (nuevoNombre) {
+        const enBarra = document.getElementById('doc-name') || document.getElementById('admin-name')
+        if (enBarra) enBarra.textContent = nuevoNombre
+      }
       setTimeout(() => { miCuentaIrVerDatos() }, 1500)
     } else {
       err.textContent = data.error || 'Error al actualizar'

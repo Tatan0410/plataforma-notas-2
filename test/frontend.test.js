@@ -2308,6 +2308,69 @@ test('accesibilidad y UX en login: botones de rol semánticos, labels vinculadas
 })
 
 
+test('admin profesores: tabla compacta (nombre, documento, correo, estado) con materias colapsables', () => {
+  // Encabezado: las materias ya NO van en una columna del listado
+  assert.match(HTML, /<th[^>]*>Nombre<\/th>/, 'columna Nombre')
+  assert.match(HTML, /<th[^>]*>Documento<\/th>/, 'columna Documento')
+  assert.match(HTML, /<th[^>]*>Correo<\/th>/, 'columna Correo (el docente se identifica sin abrir nada)')
+  assert.match(HTML, /<th[^>]*>Estado<\/th>/, 'columna Estado')
+  assert.match(HTML, /<th[^>]*>Asignaturas<\/th>/, 'columna Asignaturas con el botón de despliegue')
+  assert.ok(!/<th[^>]*>Cursos \/ Materias<\/th>/.test(HTML), 'la columna con todas las materias a la vista debe desaparecer')
+
+  // El detalle va en una fila oculta que abarca todas las columnas
+  assert.match(HTML, /class="prof-detalle"/, 'existe la fila de detalle')
+  assert.match(HTML, /colspan="6"[^>]*>[\s\S]{0,200}Materias que imparte/, 'el detalle abarca las 6 columnas')
+  assert.match(HTML, /id="' \+ esc\(detId\) \+ '"[^>]*style="display:none;"/, 'el detalle nace colapsado')
+  assert.match(HTML, /aria-expanded="' \+ \(expandido \? 'true' : 'false'\) \+ '"/, 'el botón anuncia su estado')
+  assert.match(HTML, /aria-controls="' \+ esc\(detId\) \+ '"/, 'el botón apunta a la fila que controla')
+  assert.ok(HTML.includes('skeletonFilas(6)'), 'el esqueleto de carga usa las 6 columnas')
+
+  // Buscar colapsa todo el listado
+  const fn = extraerFuncion('filtrarAdminProfesores')
+  assert.match(fn, /if \(q && _profExpandidos\.size\) _profExpandidos\.clear\(\)/,
+    'al escribir en el buscador se colapsan todos los docentes')
+  assert.match(fn, /p\.correo/, 'la búsqueda también compara contra el correo')
+})
+
+test('toggleMateriasProf despliega y colapsa el detalle sin re-renderizar', () => {
+  const expandidos = new Set()
+  const detalle = { style: { display: 'none' } }
+  const boton = {
+    attrs: { 'data-prof': 'abc', 'data-total': '3', 'aria-expanded': 'false' },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null },
+    setAttribute(k, v) { this.attrs[k] = v },
+    textContent: 'Ver (3)'
+  }
+  const docFalso = { getElementById: id => (id === 'prof-det-abc' ? detalle : null) }
+  const toggle = new Function('document', '_profExpandidos', `${extraerFuncion('toggleMateriasProf')}\nreturn toggleMateriasProf`)(docFalso, expandidos)
+
+  toggle(boton)
+  assert.equal(detalle.style.display, '', 'al abrir, el detalle deja de estar oculto')
+  assert.equal(boton.attrs['aria-expanded'], 'true')
+  assert.equal(boton.textContent, 'Ocultar')
+  assert.ok(expandidos.has('abc'), 'el docente queda recordado como desplegado')
+
+  toggle(boton)
+  assert.equal(detalle.style.display, 'none', 'al cerrar, el detalle se oculta')
+  assert.equal(boton.attrs['aria-expanded'], 'false')
+  assert.equal(boton.textContent, 'Ver (3)', 'el botón recupera el total de asignaturas')
+  assert.ok(!expandidos.has('abc'))
+})
+
+test('mi cuenta: el nombre solo lo editan docentes y administradores', () => {
+  assert.match(HTML, /id="mi-cuenta-campo-nombre"/, 'existe el bloque del nombre')
+  assert.match(HTML, /id="mi-cuenta-nombre"/, 'existe el campo del nombre')
+
+  const irCambiar = extraerFuncion('miCuentaIrCambiarDatos')
+  assert.match(irCambiar, /rol === 'DOCENTE' \|\| currentUser\.rol === 'ADMIN'/,
+    'el campo se muestra solo a docentes y administradores')
+
+  const guardar = extraerFuncion('miCuentaGuardarDatos')
+  assert.match(guardar, /nuevoNombre/, 'se envía nuevoNombre al backend')
+  assert.match(guardar, /if \(!nuevoNombre && !nuevoDocumento && !nuevoCorreo\)/,
+    'cambiar solo el nombre es un cambio válido')
+})
+
 test('admin profesores: buscador por nombre/documento y selector múltiple de cursos', () => {
   // Elementos del buscador y selector múltiple de cursos en el HTML
   assert.match(HTML, /id="admin-prof-busqueda"/, 'input de búsqueda de profesores existe')
