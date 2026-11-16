@@ -473,7 +473,7 @@ router.put('/mi-perfil', async (req, res) => {
     const token = authHeader.split(' ')[1]
     const datos = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'colmetro-sistema', audience: 'colmetro-web' })
 
-    const { passwordActual, nuevoDocumento, nuevoCorreo } = req.body
+    const { passwordActual, nuevoNombre, nuevoDocumento, nuevoCorreo } = req.body
     if (!passwordActual) {
       return res.status(400).json({ error: 'La contraseña actual es requerida' })
     }
@@ -492,6 +492,10 @@ router.put('/mi-perfil', async (req, res) => {
 
     const updates = []
     const params = []
+    if (nuevoNombre) {
+      updates.push('nombre = ?')
+      params.push(String(nuevoNombre).trim())
+    }
     if (nuevoDocumento) {
       if (!/^\d+$/.test(String(nuevoDocumento))) {
         return res.status(400).json({ error: 'El documento debe ser numérico' })
@@ -580,10 +584,10 @@ router.put('/admin/mi-datos', async (req, res) => {
     const usuario = await prisma.usuario.findUnique({ where: { id: datos.id } })
     if (!usuario || !usuario.activo) return res.status(401).json({ error: 'Sesión inválida' })
 
-    const { codigo, nuevoDocumento, nuevoCorreo } = req.body
+    const { codigo, nuevoNombre, nuevoDocumento, nuevoCorreo } = req.body
     if (!codigo) return res.status(400).json({ error: 'El código de verificación es requerido' })
-    if (!nuevoDocumento && !nuevoCorreo) {
-      return res.status(400).json({ error: 'Envía nuevoDocumento o nuevoCorreo' })
+    if (!nuevoNombre && !nuevoDocumento && !nuevoCorreo) {
+      return res.status(400).json({ error: 'Envía nuevoNombre, nuevoDocumento o nuevoCorreo' })
     }
 
     // ─── Validar el código (expira 15 min, máx 5 intentos fallidos) ───
@@ -613,6 +617,10 @@ router.put('/admin/mi-datos', async (req, res) => {
     // ─── Aplicar los cambios (solo documento y correo; la contraseña va en POST /cambiar-contrasena) ───
     const updates = []
     const params = []
+    if (nuevoNombre) {
+      updates.push('nombre = ?')
+      params.push(String(nuevoNombre).trim())
+    }
     if (nuevoDocumento) {
       if (!/^\d+$/.test(String(nuevoDocumento))) {
         return res.status(400).json({ error: 'El documento debe ser numérico' })
@@ -650,6 +658,7 @@ router.put('/admin/mi-datos', async (req, res) => {
       ? 'Dato actualizado exitosamente'
       : 'Datos actualizados exitosamente'
     const respuesta = { mensaje }
+    if (nuevoNombre) respuesta.nombre = String(nuevoNombre)
     if (nuevoDocumento) respuesta.documento = String(nuevoDocumento)
     res.json(respuesta)
   } catch (error) {
