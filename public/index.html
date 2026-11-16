@@ -4049,6 +4049,43 @@ function renderAreasEstudiante(areas) {
   }).join('')
 }
 
+// Función de fetch con reintento ante errores de checkpoint (403 de Vercel).
+// Reintenta una vez tras 1 segundo si la respuesta no es OK.
+async function fetchConReintentoCheckpoint(url, options) {
+  try {
+    const res = await fetch(url, options)
+    if (res.ok) return res
+    // Reintentar una vez si falló por checkpoint
+    await new Promise(r => setTimeout(r, 1000))
+    return fetch(url, options)
+  } catch (e) {
+    await new Promise(r => setTimeout(r, 1000))
+    return fetch(url, options)
+  }
+}
+
+// Guarda la sesión (token + usuario) en localStorage para persistir entre recargas.
+function guardarSesionLocal(token, usuario) {
+  try {
+    localStorage.setItem('sc-sesion', JSON.stringify({ token, usuario }))
+  } catch (e) { /* localStorage no disponible */ }
+}
+
+// Restaura cambios locales pendientes (placeholder: no hay cambios pendientes por ahora).
+function restaurarCambiosLocal() {
+  // No hay cambios pendientes por restaurar en esta versión
+}
+
+// Animación de sacudida para el formulario de login cuando hay error.
+function sacudirLogin() {
+  const form = document.getElementById('login-form')
+  if (!form) return
+  form.classList.remove('sacudir')
+  void form.offsetWidth // forzar reflujo
+  form.classList.add('sacudir')
+  setTimeout(() => form.classList.remove('sacudir'), 400)
+}
+
 // El icono (HTML estático del sistema ICONS) va con insertAdjacentHTML;
 // el mensaje del servidor va SIEMPRE escapado con insertAdjacentText —
 // cierra ~50 callers de una sola vez (data.error, data.mensaje,
