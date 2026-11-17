@@ -130,7 +130,7 @@ body::before {
 }
 .screen { display: none; }
 .screen.active { display: block; }
-#sc-login { position: fixed; inset: 0; z-index: 10; }
+#sc-login { position: fixed; inset: 0; z-index: 10; overflow-y: auto; }
 #sc-login.active { display: flex; align-items: center; justify-content: center; }
 
 /* ---------- Sidebar colapsable (panel admin) ---------- */
@@ -525,7 +525,7 @@ body::before {
 @keyframes pulse-beat { 0%{box-shadow:0 0 0 0 rgba(151,196,89,.55);} 70%{box-shadow:0 0 0 6px rgba(151,196,89,0);} 100%{box-shadow:0 0 0 0 rgba(151,196,89,0);} }
 
 /* ---------- Login: pantalla completa, sin fondo separado ---------- */
-#sc-login.active { display:flex; align-items:center; justify-content:center; }
+#sc-login.active { display:flex; align-items:flex-start; justify-content:center; }
 .login-bg {
   width:100%; min-height:100vh; position:relative;
   display:flex; align-items:center; justify-content:center;
@@ -577,6 +577,15 @@ body::before {
 .role-icon { font-size:17px; display:block; margin-bottom:3px; }
 /* Foco dorado institucional en los inputs del login (el resto del sistema mantiene su burdeos) */
 .login-card .inp:focus { border-color: var(--gold-600); box-shadow: 0 0 0 3px rgba(176,141,62,.18); }
+
+/* Pantallas cortas (iPhone SE, móvil con el teclado abierto): la tarjeta
+   recupera altura para que el enlace de recuperación no quede fuera. */
+@media (max-height: 700px) {
+  .login-bg { padding: 1rem 1.25rem; }
+  .seal-wrap { width: 72px; height: 72px; margin-bottom: 8px; }
+  .login-card .crest { width: 72px; height: 72px; }
+  .role-row { margin: .9rem 0 .8rem; }
+}
 
 .lbl { font-size: 11px; font-weight:600; color: var(--ink-400); text-transform: uppercase; letter-spacing:.06em; margin-bottom:6px; display:block; }
 .inp-g { margin-bottom: 14px; }
@@ -922,17 +931,13 @@ body::before {
       <div class="inp-g"><label class="lbl" for="doc-input">Número de documento</label><input class="inp" id="doc-input" type="text" inputmode="numeric" autocomplete="username" placeholder="Ej: 99000001"/><div class="inp-hint" id="login-doc-hint">Tu contraseña también es tu número de documento</div></div>
       <div class="inp-g"><label class="lbl" for="password">Contraseña</label><div class="inp-con-ojo"><input class="inp" id="password" type="password" autocomplete="current-password" placeholder="••••••••"/><button type="button" class="btn-ojo" onclick="alternarVisibilidadPassword(this, 'password')" tabindex="-1" aria-label="Mostrar u ocultar contraseña"><span class="icon" data-icon="ojo"></span></button></div></div>
       <div class="error-msg" id="login-error" role="alert" aria-live="polite"></div>
-      <div style="margin-top:10px;padding:10px 12px;background:var(--cream-100);border:1px solid var(--line);border-radius:var(--r-sm);font-size:11px;color:var(--ink-600);line-height:1.5;">
-        Al ingresar a esta plataforma, usted confirma que:
-        <ul style="margin:4px 0 0 16px;padding:0;">
-          <li>Es estudiante, docente o personal autorizado de Colmetro 2000.</li>
-          <li>El tratamiento de sus datos personales (o los de su hijo/a, si es representante legal) ya fue autorizado en el proceso de matrícula, conforme a la Ley 1581 de 2012.</li>
-          <li>Ha leído la <a href="politica-datos.html" target="_blank" style="color:var(--burgundy-700);font-weight:600;">Política de Tratamiento de Datos</a> y los <a href="terminos.html" target="_blank" style="color:var(--burgundy-700);font-weight:600;">Términos y Condiciones</a> de uso de la plataforma.</li>
-        </ul>
-      </div>
-      <div style="display:flex;align-items:start;gap:8px;margin-top:10px;">
-        <input type="checkbox" id="acepta-terminos" checked style="margin-top:3px;accent-color:var(--burgundy-700);width:16px;height:16px;cursor:pointer;" onchange="actualizarBotonLogin()">
-        <label for="acepta-terminos" style="font-size:12px;color:var(--ink-600);cursor:pointer;line-height:1.4;">He leído y acepto lo anterior.</label>
+      <div style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;min-height:24px;">
+        <input type="checkbox" id="acepta-terminos" checked aria-describedby="terminos-detalle" style="margin-top:3px;accent-color:var(--burgundy-700);width:18px;height:18px;cursor:pointer;flex-shrink:0;" onchange="actualizarBotonLogin()">
+        <div id="terminos-detalle" style="font-size:12px;color:var(--ink-600);line-height:1.45;">
+          <label for="acepta-terminos" style="cursor:pointer;">He leído y acepto</label>
+          la <a href="politica-datos.html" target="_blank" rel="noopener" style="color:var(--burgundy-700);font-weight:600;">Política de Tratamiento de Datos</a>
+          y los <a href="terminos.html" target="_blank" rel="noopener" style="color:var(--burgundy-700);font-weight:600;">Términos y Condiciones</a>.
+        </div>
       </div>
       <button class="btn-primary" type="submit" id="login-btn" style="margin-top:6px;">Ingresar</button>
       </form>
