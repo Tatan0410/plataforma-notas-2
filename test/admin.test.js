@@ -95,6 +95,37 @@ test('la búsqueda por nombre ignora tildes y ñ (ambas direcciones)', async () 
     `"${conAcento}" (original) también debe encontrarlo`)
 })
 
+test('la búsqueda de estudiantes también encuentra por documento', async () => {
+  // Fixture propio: el buscador del panel debe aceptar el documento pegado
+  // (antes solo filtraba por nombre y el estudiante "no aparecía").
+  const DOC = '90099911'
+  const creado = await api.post('/api/admin/estudiantes', {
+    token: tokenAdmin,
+    body: { curso: '11F', documento: DOC, primerNombre: 'Buscable', primerApellido: 'Pordocumento' },
+  })
+  assert.equal(creado.status, 201)
+  const idEst = creado.data.estudianteId
+  try {
+    const porDoc = await api.get('/api/admin/estudiantes?nombre=' + encodeURIComponent(DOC), { token: tokenAdmin })
+    assert.equal(porDoc.status, 200)
+    assert.ok(porDoc.data.estudiantes.some(e => e.id === idEst),
+      'pegar el documento en el buscador debe encontrar al estudiante')
+
+    // La búsqueda por nombre sigue funcionando igual
+    const porNombre = await api.get('/api/admin/estudiantes?nombre=' + encodeURIComponent('Buscable'), { token: tokenAdmin })
+    assert.ok(porNombre.data.estudiantes.some(e => e.id === idEst),
+      'la búsqueda por nombre no se rompe')
+
+    // Un documento que no existe no inventa resultados
+    const otro = await api.get('/api/admin/estudiantes?nombre=' + encodeURIComponent('90099999'), { token: tokenAdmin })
+    assert.equal(otro.status, 200)
+    assert.equal(otro.data.estudiantes.length, 0)
+  } finally {
+    // Regla: los estudiantes NUNCA se borran, solo se desactivan
+    await api.put('/api/admin/estudiantes/' + idEst + '/activo', { token: tokenAdmin, body: { activo: false } })
+  }
+})
+
 // Plega un término igual que lo hace el backend (para armar la búsqueda sin tildes)
 function plegarEnPrueba(s) {
   return String(s).toLowerCase()

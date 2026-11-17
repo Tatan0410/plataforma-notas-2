@@ -858,8 +858,12 @@ router.get('/estudiantes', async (req, res) => {
     if (sede) { where.push('e.sede = ?'); params.push(sede) }
     if (grado) { where.push('e.grado = ?'); params.push(parseInt(grado)) }
     if (nombre) {
-      where.push(sqlNombrePlegado('u.nombre') + ' LIKE ?')
-      params.push('%' + plegarTermino(nombre) + '%')
+      // El buscador del panel recibe lo que el admin escribe: puede ser un
+      // nombre (con o sin tildes) o el documento pegado tal cual. Sin la
+      // rama del documento, un estudiante existente "no aparecía" y el
+      // mensaje de documento duplicado parecía un bug.
+      where.push('(' + sqlNombrePlegado('u.nombre') + ' LIKE ? OR u.documento LIKE ?)')
+      params.push('%' + plegarTermino(nombre) + '%', '%' + String(nombre).trim() + '%')
     }
     const whereClause = where.length > 0 ? 'WHERE ' + where.join(' AND ') : ''
 

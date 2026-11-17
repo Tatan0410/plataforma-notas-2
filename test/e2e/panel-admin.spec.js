@@ -25,4 +25,14 @@ test('admin: login y navegación del panel', async ({ page }) => {
   await page.waitForTimeout(800)
   await expect(page.locator('body')).toContainText('AARÓN MUÑOZ')
   await captura(page, '09-admin-estudiantes')
+
+  // El buscador acepta también el documento (antes solo filtraba por nombre:
+  // el estudiante existía pero "no aparecía")
+  const fila = page.locator('#admin-tb-estudiantes tr').first()
+  const doc = (await fila.locator('td').nth(1).innerText()).trim()
+  await page.locator('#admin-est-nombre').fill(doc)
+  await page.locator('#admin-est-nombre').press('Escape') // cierra el autocompletado
+  await page.getByRole('button', { name: 'Filtrar' }).click()
+  await expect(page.locator('#admin-tb-estudiantes')).toContainText(doc)
+  await captura(page, '09b-admin-estudiantes-documento')
 })

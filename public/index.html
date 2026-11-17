@@ -1502,8 +1502,8 @@ body::before {
     <div id="admin-estudiantes-activos">
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:16px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px;">
       <div style="position:relative;">
-        <div class="lbl">Nombre</div>
-        <input class="inp" id="admin-est-nombre" placeholder="Buscar por nombre" style="width:170px;" autocomplete="off" oninput="sugerenciasNombre()" onkeydown="teclaSugerencias(event)" onblur="setTimeout(cerrarSugerencias, 200)">
+        <div class="lbl">Nombre o documento</div>
+        <input class="inp" id="admin-est-nombre" placeholder="Buscar por nombre o documento" style="width:170px;" autocomplete="off" oninput="sugerenciasNombre()" onkeydown="teclaSugerencias(event)" onblur="setTimeout(cerrarSugerencias, 200)">
         <div id="admin-est-sugerencias" style="display:none;position:absolute;top:100%;left:0;min-width:240px;max-width:340px;z-index:60;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-sm);box-shadow:var(--shadow-card);max-height:260px;overflow-y:auto;margin-top:2px;"></div>
       </div>
       <div><div class="lbl">Curso</div><select class="sel" id="admin-est-curso"><option value="">Todos</option></select></div>
